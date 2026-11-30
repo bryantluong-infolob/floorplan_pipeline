@@ -1,0 +1,265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cost_estimate_schema.json",
+  "title": "Cost Estimate Format",
+  "description": "Material takeoff and pricing for one building revision. Each line item is one material: what it is, how many, and what it costs.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "project",
+    "revision",
+    "source_pdf_hash",
+    "currency",
+    "price_list",
+    "price_date",
+    "line_items",
+    "category_subtotals",
+    "grand_total",
+    "assumptions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "1.0",
+        "1.1"
+      ]
+    },
+    "project": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "string"
+    },
+    "source_pdf_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "currency": {
+      "type": "string",
+      "description": "e.g. USD"
+    },
+    "price_list": {
+      "type": "string",
+      "description": "Where the prices came from"
+    },
+    "price_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "line_items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/line_item"
+      }
+    },
+    "category_subtotals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "category",
+          "subtotal"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "subtotal": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "grand_total": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Measured takeoff total (walls, openings, finishes) incl. overhead and profit"
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "location": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Project location used for labor rates"
+    },
+    "labor_area": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Metro area or state whose wages were used"
+    },
+    "labor_rates": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "hourly_wage": {
+            "type": "number"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "labor_burden": {
+      "type": "number",
+      "minimum": 0
+    },
+    "material_total": {
+      "type": "number",
+      "minimum": 0
+    },
+    "labor_total": {
+      "type": "number",
+      "minimum": 0
+    },
+    "subtotal": {
+      "type": "number",
+      "minimum": 0
+    },
+    "overhead_and_profit": {
+      "type": "object",
+      "required": [
+        "rate",
+        "amount"
+      ],
+      "properties": {
+        "rate": {
+          "type": "number"
+        },
+        "amount": {
+          "type": "number"
+        }
+      }
+    },
+    "material_cost_data": {
+      "enum": [
+        "synthetic",
+        "entered"
+      ],
+      "description": "Whether material costs are synthetic test values"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "areas": {
+      "type": "object",
+      "properties": {
+        "gross_m2": {
+          "type": "number"
+        },
+        "gross_sf": {
+          "type": "number"
+        },
+        "net_room_m2": {
+          "type": "number"
+        }
+      }
+    },
+    "measured_per_sf": {
+      "type": "number"
+    },
+    "order_of_magnitude": {
+      "type": "object",
+      "description": "Measured takeoff plus rough per-square-foot allowances for unmeasured systems"
+    },
+    "labor_note": {
+      "type": "string",
+      "description": "Why labor couldn't be priced, if it wasn't"
+    }
+  },
+  "$defs": {
+    "line_item": {
+      "type": "object",
+      "required": [
+        "category",
+        "material",
+        "quantity",
+        "unit",
+        "unit_price",
+        "total_price"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "type": "string",
+          "description": "CSI MasterFormat category, e.g. Finishes"
+        },
+        "material": {
+          "type": "string",
+          "description": "e.g. Drywall sheet 1.2 x 2.4 m"
+        },
+        "quantity": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Number of materials, after waste and rounding up to buyable units"
+        },
+        "unit": {
+          "type": "string",
+          "description": "e.g. sheet, piece, bag, m2, each"
+        },
+        "unit_price": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Material cost per unit"
+        },
+        "total_price": {
+          "type": "number",
+          "minimum": 0,
+          "description": "material_total + labor_total"
+        },
+        "waste_factor": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "e.g. 0.10 for 10%"
+        },
+        "source_elements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ids of the walls, rooms, or openings this material is for"
+        },
+        "material_total": {
+          "type": "number",
+          "minimum": 0
+        },
+        "labor_hours": {
+          "type": "number",
+          "minimum": 0
+        },
+        "trade": {
+          "type": "string"
+        },
+        "labor_rate": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Hourly rate including burden"
+        },
+        "labor_total": {
+          "type": "number",
+          "minimum": 0
+        },
+        "confirmed": {
+          "type": "boolean",
+          "description": "Cost and labor hours confirmed in costs.csv"
+        },
+        "synthetic": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

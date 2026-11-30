@@ -1,0 +1,21 @@
+material,material_cost,material_source,material_date,labor_hours_per_unit,trade,labor_hours_source,confirmed
+drywall_sheet,17.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.45,drywall installer,typical productivity estimate - confirm,no
+stud,6.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.15,carpenter,typical productivity estimate - confirm,no
+insulation_batt_bag,57.50,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.6,insulation worker,typical productivity estimate - confirm,no
+drywall_screws_box,27.50,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0,,included in another item's labor,no
+joint_compound,20.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0,,included in another item's labor,no
+cmu_block,3.25,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.12,mason,typical productivity estimate - confirm,no
+mortar_bag,11.50,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0,,included in another item's labor,no
+paint_gallon,42.50,SYNTHETIC test value - not a real price (midpoint),2026-11-18,2.0,painter,typical productivity estimate - confirm,no
+ceramic_tile,40.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.9,tile setter,typical productivity estimate - confirm,no
+tile_adhesive_bag,24.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0,,included in another item's labor,no
+carpet,35.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.12,carpet installer,typical productivity estimate - confirm,no
+vinyl_plank,40.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.18,floor layer,typical productivity estimate - confirm,no
+rubber_base,4.50,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.06,floor layer,typical productivity estimate - confirm,no
+door_d1,650.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,2.5,carpenter,typical productivity estimate - confirm,no
+door_d2,1350.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,3.0,carpenter,typical productivity estimate - confirm,no
+window_wn1,675.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,3.0,glazier,typical productivity estimate - confirm,no
+vct,22.50,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.15,floor layer,typical productivity estimate - confirm,no
+entry_mat,225.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.5,floor layer,typical productivity estimate - confirm,no
+vinyl_wallcovering,32.50,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.25,painter,typical productivity estimate - confirm,no
+rubber_flooring,70.00,SYNTHETIC test value - not a real price (midpoint),2026-11-18,0.25,floor layer,typical productivity estimate - confirm,no

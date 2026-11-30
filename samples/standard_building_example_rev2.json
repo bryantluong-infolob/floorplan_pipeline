@@ -1,0 +1,389 @@
+{
+  "schema_version": "1.2",
+  "project": "Sample House",
+  "revision": "Rev 2",
+  "source_pdf_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "units": "m",
+  "types": {
+    "walls": [
+      {
+        "code": "W1",
+        "description": "Interior stud wall, drywall both sides"
+      },
+      {
+        "code": "W2",
+        "description": "Exterior 190 mm concrete block"
+      }
+    ],
+    "openings": [
+      {
+        "code": "D1",
+        "description": "Interior door 900 x 2100",
+        "material": "Wood"
+      },
+      {
+        "code": "D2",
+        "description": "Exterior door 900 x 2100",
+        "material": "Steel"
+      },
+      {
+        "code": "WN1",
+        "description": "Window 1200 x 1200",
+        "material": "Aluminum"
+      }
+    ]
+  },
+  "floors": [
+    {
+      "level": "Level 1",
+      "elevation": 0,
+      "height": 3.0,
+      "source_sheet": "A-101",
+      "walls": [
+        {
+          "id": "w1",
+          "start": [
+            0,
+            0
+          ],
+          "end": [
+            10,
+            0
+          ],
+          "thickness": 0.19,
+          "wall_type": "W2",
+          "confidence": 0.98,
+          "source": {
+            "page": 3,
+            "bbox": [
+              100,
+              500,
+              900,
+              515
+            ]
+          }
+        },
+        {
+          "id": "w2",
+          "start": [
+            10,
+            0
+          ],
+          "end": [
+            10,
+            8
+          ],
+          "thickness": 0.19,
+          "wall_type": "W2",
+          "confidence": 0.97,
+          "source": {
+            "page": 3,
+            "bbox": [
+              885,
+              100,
+              900,
+              515
+            ]
+          }
+        },
+        {
+          "id": "w3",
+          "start": [
+            10,
+            8
+          ],
+          "end": [
+            0,
+            8
+          ],
+          "thickness": 0.19,
+          "wall_type": "W2",
+          "confidence": 0.98,
+          "source": {
+            "page": 3,
+            "bbox": [
+              100,
+              100,
+              900,
+              115
+            ]
+          }
+        },
+        {
+          "id": "w4",
+          "start": [
+            0,
+            8
+          ],
+          "end": [
+            0,
+            0
+          ],
+          "thickness": 0.19,
+          "wall_type": "W2",
+          "confidence": 0.97,
+          "source": {
+            "page": 3,
+            "bbox": [
+              100,
+              100,
+              115,
+              515
+            ]
+          }
+        },
+        {
+          "id": "w5",
+          "start": [
+            6,
+            0
+          ],
+          "end": [
+            6,
+            8
+          ],
+          "thickness": 0.12,
+          "wall_type": "W1",
+          "confidence": 0.93,
+          "source": {
+            "page": 3,
+            "bbox": [
+              575,
+              100,
+              585,
+              515
+            ]
+          }
+        }
+      ],
+      "junctions": [
+        {
+          "point": [
+            0,
+            0
+          ],
+          "walls": [
+            "w4",
+            "w1"
+          ]
+        },
+        {
+          "point": [
+            10,
+            0
+          ],
+          "walls": [
+            "w1",
+            "w2"
+          ]
+        },
+        {
+          "point": [
+            10,
+            8
+          ],
+          "walls": [
+            "w2",
+            "w3"
+          ]
+        },
+        {
+          "point": [
+            0,
+            8
+          ],
+          "walls": [
+            "w3",
+            "w4"
+          ]
+        },
+        {
+          "point": [
+            6,
+            0
+          ],
+          "walls": [
+            "w1",
+            "w5"
+          ]
+        },
+        {
+          "point": [
+            6,
+            8
+          ],
+          "walls": [
+            "w3",
+            "w5"
+          ]
+        }
+      ],
+      "openings": [
+        {
+          "id": "d1",
+          "type": "door",
+          "wall_id": "w1",
+          "offset": 2.0,
+          "width": 0.9,
+          "height": 2.1,
+          "type_code": "D2",
+          "confidence": 0.95,
+          "source": {
+            "page": 3,
+            "bbox": [
+              260,
+              490,
+              310,
+              520
+            ]
+          }
+        },
+        {
+          "id": "d2",
+          "type": "door",
+          "wall_id": "w5",
+          "offset": 3.0,
+          "width": 0.9,
+          "height": 2.1,
+          "confidence": 0.88,
+          "source": {
+            "page": 3,
+            "bbox": [
+              570,
+              290,
+              590,
+              340
+            ]
+          }
+        },
+        {
+          "id": "n1",
+          "type": "window",
+          "wall_id": "w2",
+          "offset": 3.0,
+          "width": 1.2,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "type_code": "WN1",
+          "confidence": 0.94,
+          "source": {
+            "page": 3,
+            "bbox": [
+              880,
+              250,
+              905,
+              320
+            ]
+          }
+        },
+        {
+          "id": "d3",
+          "type": "door",
+          "wall_id": "w3",
+          "offset": 7.0,
+          "width": 0.9,
+          "height": 2.1,
+          "type_code": "D2",
+          "confidence": 0.95,
+          "source": {
+            "page": 3,
+            "bbox": [
+              300,
+              100,
+              350,
+              120
+            ]
+          }
+        }
+      ],
+      "rooms": [
+        {
+          "id": "r1",
+          "name": "Living",
+          "number": "101",
+          "outline": [
+            [
+              0,
+              0
+            ],
+            [
+              6,
+              0
+            ],
+            [
+              6,
+              8
+            ],
+            [
+              0,
+              8
+            ]
+          ],
+          "finishes": {
+            "floor": "Carpet",
+            "walls": "Paint",
+            "ceiling": "Gypsum board",
+            "base": "Rubber base"
+          },
+          "confidence": 0.96,
+          "source": {
+            "page": 3,
+            "bbox": [
+              100,
+              100,
+              580,
+              515
+            ]
+          }
+        },
+        {
+          "id": "r2",
+          "name": "Kitchen",
+          "number": "102",
+          "outline": [
+            [
+              6,
+              0
+            ],
+            [
+              10,
+              0
+            ],
+            [
+              10,
+              8
+            ],
+            [
+              6,
+              8
+            ]
+          ],
+          "finishes": {
+            "floor": "Ceramic tile",
+            "walls": "Paint",
+            "ceiling": "Gypsum board"
+          },
+          "confidence": 0.95,
+          "source": {
+            "page": 3,
+            "bbox": [
+              580,
+              100,
+              900,
+              515
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "level": "Level 2",
+      "elevation": 3.0,
+      "height": 3.0,
+      "same_as": "Level 1",
+      "walls": [],
+      "openings": [],
+      "rooms": []
+    }
+  ]
+}

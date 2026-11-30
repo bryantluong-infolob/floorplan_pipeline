@@ -1,0 +1,143 @@
+{
+  "_note": "Every material the estimator can use. waste = extra fraction to buy (0.10 = 10%). whole_units = round up to whole items you can buy.",
+  "drywall_sheet": {
+    "name": "Drywall sheet 1.2 x 2.4 m",
+    "category": "Finishes",
+    "unit": "sheet",
+    "waste": 0.1,
+    "whole_units": true
+  },
+  "stud": {
+    "name": "Stud 38 x 89 mm x 2.4 m",
+    "category": "Wood",
+    "unit": "piece",
+    "waste": 0.1,
+    "whole_units": true
+  },
+  "insulation_batt_bag": {
+    "name": "Insulation batt (bag, ~7 m2)",
+    "category": "Thermal",
+    "unit": "bag",
+    "waste": 0.05,
+    "whole_units": true
+  },
+  "drywall_screws_box": {
+    "name": "Drywall screws (box of 1000)",
+    "category": "Finishes",
+    "unit": "box",
+    "waste": 0.0,
+    "whole_units": true
+  },
+  "joint_compound": {
+    "name": "Joint compound (bucket)",
+    "category": "Finishes",
+    "unit": "bucket",
+    "waste": 0.0,
+    "whole_units": true
+  },
+  "cmu_block": {
+    "name": "Concrete block 190 mm",
+    "category": "Masonry",
+    "unit": "block",
+    "waste": 0.05,
+    "whole_units": true
+  },
+  "mortar_bag": {
+    "name": "Mortar mix (bag)",
+    "category": "Masonry",
+    "unit": "bag",
+    "waste": 0.1,
+    "whole_units": true
+  },
+  "paint_gallon": {
+    "name": "Interior paint",
+    "category": "Finishes",
+    "unit": "gallon",
+    "waste": 0.05,
+    "whole_units": true
+  },
+  "ceramic_tile": {
+    "name": "Ceramic floor tile",
+    "category": "Finishes",
+    "unit": "m2",
+    "waste": 0.1,
+    "whole_units": false
+  },
+  "tile_adhesive_bag": {
+    "name": "Tile adhesive (bag, ~5 m2)",
+    "category": "Finishes",
+    "unit": "bag",
+    "waste": 0.05,
+    "whole_units": true
+  },
+  "carpet": {
+    "name": "Carpet",
+    "category": "Finishes",
+    "unit": "m2",
+    "waste": 0.1,
+    "whole_units": false
+  },
+  "vinyl_plank": {
+    "name": "Vinyl plank flooring",
+    "category": "Finishes",
+    "unit": "m2",
+    "waste": 0.08,
+    "whole_units": false
+  },
+  "rubber_base": {
+    "name": "Rubber base 100 mm",
+    "category": "Finishes",
+    "unit": "m",
+    "waste": 0.05,
+    "whole_units": false
+  },
+  "door_d1": {
+    "name": "Interior door D1, 900 x 2100 mm",
+    "category": "Openings",
+    "unit": "each",
+    "waste": 0.0,
+    "whole_units": true
+  },
+  "door_d2": {
+    "name": "Exterior door D2, 900 x 2100 mm",
+    "category": "Openings",
+    "unit": "each",
+    "waste": 0.0,
+    "whole_units": true
+  },
+  "window_wn1": {
+    "name": "Window WN1, 1200 x 1200 mm",
+    "category": "Openings",
+    "unit": "each",
+    "waste": 0.0,
+    "whole_units": true
+  },
+  "vct": {
+    "name": "Vinyl composition tile",
+    "category": "Finishes",
+    "unit": "m2",
+    "waste": 0.08,
+    "whole_units": false
+  },
+  "entry_mat": {
+    "name": "Entry mat (recessed)",
+    "category": "Finishes",
+    "unit": "m2",
+    "waste": 0.05,
+    "whole_units": false
+  },
+  "vinyl_wallcovering": {
+    "name": "Vinyl wallcovering",
+    "category": "Finishes",
+    "unit": "m2",
+    "waste": 0.12,
+    "whole_units": false
+  },
+  "rubber_flooring": {
+    "name": "Rubber flooring",
+    "category": "Finishes",
+    "unit": "m2",
+    "waste": 0.08,
+    "whole_units": false
+  }
+}

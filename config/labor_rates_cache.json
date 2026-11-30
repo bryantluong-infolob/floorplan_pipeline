@@ -1,0 +1,104 @@
+{
+  "Portland, ME": {
+    "location": {
+      "place": "Portland, ME",
+      "metro_code": "38860",
+      "metro_name": "Portland-South Portland, ME Metro Area",
+      "state_fips": "23",
+      "state_name": "Maine"
+    },
+    "rates": {
+      "carpenter": {
+        "hourly": 32.02,
+        "year": "2025",
+        "area": "Portland-South Portland, ME Metro Area",
+        "source": "BLS OEWS 2025, Portland-South Portland, ME Metro Area, mean hourly wage"
+      },
+      "drywall installer": {
+        "hourly": 29.0,
+        "year": "2025",
+        "area": "Portland-South Portland, ME Metro Area",
+        "source": "BLS OEWS 2025, Portland-South Portland, ME Metro Area, mean hourly wage"
+      },
+      "taper": {
+        "hourly": 34.96,
+        "year": "2025",
+        "area": "United States",
+        "source": "BLS OEWS 2025, United States, mean hourly wage"
+      },
+      "painter": {
+        "hourly": 29.98,
+        "year": "2025",
+        "area": "Portland-South Portland, ME Metro Area",
+        "source": "BLS OEWS 2025, Portland-South Portland, ME Metro Area, mean hourly wage"
+      },
+      "floor layer": {
+        "hourly": 26.7,
+        "year": "2025",
+        "area": "Portland-South Portland, ME Metro Area",
+        "source": "BLS OEWS 2025, Portland-South Portland, ME Metro Area, mean hourly wage"
+      },
+      "carpet installer": {
+        "hourly": 27.4,
+        "year": "2025",
+        "area": "United States",
+        "source": "BLS OEWS 2025, United States, mean hourly wage"
+      },
+      "tile setter": {
+        "hourly": 40.29,
+        "year": "2025",
+        "area": "Maine",
+        "source": "BLS OEWS 2025, Maine, mean hourly wage"
+      },
+      "mason": {
+        "hourly": 24.52,
+        "year": "2025",
+        "area": "Maine",
+        "source": "BLS OEWS 2025, Maine, mean hourly wage"
+      },
+      "glazier": {
+        "hourly": 24.16,
+        "year": "2025",
+        "area": "Maine",
+        "source": "BLS OEWS 2025, Maine, mean hourly wage"
+      },
+      "insulation worker": {
+        "hourly": 24.46,
+        "year": "2025",
+        "area": "Portland-South Portland, ME Metro Area",
+        "source": "BLS OEWS 2025, Portland-South Portland, ME Metro Area, mean hourly wage"
+      },
+      "laborer": {
+        "hourly": 24.01,
+        "year": "2025",
+        "area": "Portland-South Portland, ME Metro Area",
+        "source": "BLS OEWS 2025, Portland-South Portland, ME Metro Area, mean hourly wage"
+      },
+      "cement mason": {
+        "hourly": 30.23,
+        "year": "2025",
+        "area": "Portland-South Portland, ME Metro Area",
+        "source": "BLS OEWS 2025, Portland-South Portland, ME Metro Area, mean hourly wage"
+      },
+      "electrician": {
+        "hourly": 35.2,
+        "year": "2025",
+        "area": "Portland-South Portland, ME Metro Area",
+        "source": "BLS OEWS 2025, Portland-South Portland, ME Metro Area, mean hourly wage"
+      },
+      "plumber": {
+        "hourly": 32.52,
+        "year": "2025",
+        "area": "Portland-South Portland, ME Metro Area",
+        "source": "BLS OEWS 2025, Portland-South Portland, ME Metro Area, mean hourly wage"
+      },
+      "roofer": {
+        "hourly": 26.91,
+        "year": "2025",
+        "area": "Portland-South Portland, ME Metro Area",
+        "source": "BLS OEWS 2025, Portland-South Portland, ME Metro Area, mean hourly wage"
+      }
+    },
+    "fetched": "2026-11-24"
+  }
+}

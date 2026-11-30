@@ -1,0 +1,148 @@
+{
+  "_note": "ROUGH rule-of-thumb costs per square foot of gross floor area (US average, 2025), for the systems the takeoff doesn't measure. General-knowledge figures, not sourced data: replace them with your own before relying on the total. Measured items (walls, doors, windows, room finishes) are NOT included here, so nothing is counted twice.",
+  "systems": {
+    "structure": "Foundations, frame, floor and roof structure",
+    "envelope_roof": "Exterior cladding, glazing systems and roofing beyond the measured walls and windows",
+    "hvac": "Heating, ventilation and air conditioning",
+    "plumbing": "Plumbing fixtures and piping",
+    "electrical": "Power, lighting, low voltage and fire alarm",
+    "fire_protection": "Sprinklers",
+    "conveying": "Elevators",
+    "equipment_casework": "Casework, lab benches, fume hoods, built-in equipment",
+    "ceilings_specialties": "Ceilings, toilet partitions, signage and other specialties",
+    "site": "Site work, utilities and paving"
+  },
+  "building_types": {
+    "k12_school": {
+      "label": "K-12 school",
+      "per_sf": {
+        "structure": 40,
+        "envelope_roof": 65,
+        "hvac": 55,
+        "plumbing": 20,
+        "electrical": 40,
+        "fire_protection": 5,
+        "conveying": 3,
+        "equipment_casework": 15,
+        "ceilings_specialties": 15,
+        "site": 30
+      },
+      "typical_total_per_sf": [
+        300,
+        500
+      ]
+    },
+    "higher_ed_science": {
+      "label": "College / science building with labs",
+      "per_sf": {
+        "structure": 50,
+        "envelope_roof": 80,
+        "hvac": 120,
+        "plumbing": 45,
+        "electrical": 60,
+        "fire_protection": 6,
+        "conveying": 6,
+        "equipment_casework": 60,
+        "ceilings_specialties": 18,
+        "site": 30
+      },
+      "typical_total_per_sf": [
+        500,
+        900
+      ]
+    },
+    "office": {
+      "label": "Office",
+      "per_sf": {
+        "structure": 40,
+        "envelope_roof": 70,
+        "hvac": 45,
+        "plumbing": 12,
+        "electrical": 35,
+        "fire_protection": 5,
+        "conveying": 8,
+        "equipment_casework": 5,
+        "ceilings_specialties": 15,
+        "site": 25
+      },
+      "typical_total_per_sf": [
+        250,
+        450
+      ]
+    },
+    "residential": {
+      "label": "Residential",
+      "per_sf": {
+        "structure": 35,
+        "envelope_roof": 50,
+        "hvac": 20,
+        "plumbing": 20,
+        "electrical": 18,
+        "fire_protection": 3,
+        "conveying": 0,
+        "equipment_casework": 15,
+        "ceilings_specialties": 8,
+        "site": 20
+      },
+      "typical_total_per_sf": [
+        180,
+        350
+      ]
+    },
+    "public_safety": {
+      "label": "Fire / EMS / police station",
+      "per_sf": {
+        "structure": 50,
+        "envelope_roof": 70,
+        "hvac": 50,
+        "plumbing": 30,
+        "electrical": 45,
+        "fire_protection": 6,
+        "conveying": 0,
+        "equipment_casework": 30,
+        "ceilings_specialties": 12,
+        "site": 40
+      },
+      "typical_total_per_sf": [
+        400,
+        650
+      ]
+    },
+    "general": {
+      "label": "General / unknown",
+      "per_sf": {
+        "structure": 40,
+        "envelope_roof": 70,
+        "hvac": 45,
+        "plumbing": 15,
+        "electrical": 35,
+        "fire_protection": 5,
+        "conveying": 5,
+        "equipment_casework": 10,
+        "ceilings_specialties": 15,
+        "site": 25
+      },
+      "typical_total_per_sf": [
+        250,
+        500
+      ]
+    }
+  },
+  "renovation_factors": {
+    "_note": "Share of the new-construction allowance that applies to a renovation (existing structure, envelope and site mostly stay).",
+    "structure": 0.15,
+    "envelope_roof": 0.35,
+    "hvac": 0.8,
+    "plumbing": 0.7,
+    "electrical": 0.7,
+    "fire_protection": 0.8,
+    "conveying": 0.3,
+    "equipment_casework": 1.0,
+    "ceilings_specialties": 1.0,
+    "site": 0.2
+  },
+  "general_conditions": 0.1,
+  "_general_conditions": "Contractor's site staff, temporary facilities, insurance and fee, on measured + allowances",
+  "contingency": 0.1,
+  "_contingency": "Design contingency: what drawings at this stage don't show yet"
+}

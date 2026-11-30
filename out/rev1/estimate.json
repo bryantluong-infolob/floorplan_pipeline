@@ -1,0 +1,284 @@
+{
+  "schema_version": "1.0",
+  "project": "Sample House",
+  "revision": "Rev 1",
+  "source_pdf_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "currency": "USD",
+  "price_list": "PLACEHOLDER prices - replace with RSMeans, supplier, or company prices",
+  "price_date": "2026-11-13",
+  "line_items": [
+    {
+      "category": "Finishes",
+      "material": "Carpet",
+      "quantity": 105.6,
+      "unit": "m2",
+      "unit_price": 25.0,
+      "total_price": 2640.0,
+      "waste_factor": 0.1,
+      "source_elements": [
+        "Level 1:r1",
+        "Level 2:r1"
+      ]
+    },
+    {
+      "category": "Finishes",
+      "material": "Ceramic floor tile",
+      "quantity": 70.4,
+      "unit": "m2",
+      "unit_price": 30.0,
+      "total_price": 2112.0,
+      "waste_factor": 0.1,
+      "source_elements": [
+        "Level 1:r2",
+        "Level 2:r2"
+      ]
+    },
+    {
+      "category": "Finishes",
+      "material": "Drywall screws (box of 1000)",
+      "quantity": 17,
+      "unit": "box",
+      "unit_price": 25.0,
+      "total_price": 425.0,
+      "waste_factor": 0.0,
+      "source_elements": [
+        "Level 1:r1",
+        "Level 1:r2",
+        "Level 1:w1",
+        "Level 1:w2",
+        "Level 1:w3",
+        "Level 1:w4",
+        "Level 1:w5",
+        "Level 2:r1",
+        "Level 2:r2",
+        "Level 2:w1",
+        "Level 2:w2",
+        "Level 2:w3",
+        "Level 2:w4",
+        "Level 2:w5"
+      ]
+    },
+    {
+      "category": "Finishes",
+      "material": "Drywall sheet 1.2 x 2.4 m",
+      "quantity": 175,
+      "unit": "sheet",
+      "unit_price": 15.0,
+      "total_price": 2625.0,
+      "waste_factor": 0.1,
+      "source_elements": [
+        "Level 1:r1",
+        "Level 1:r2",
+        "Level 1:w1",
+        "Level 1:w2",
+        "Level 1:w3",
+        "Level 1:w4",
+        "Level 1:w5",
+        "Level 2:r1",
+        "Level 2:r2",
+        "Level 2:w1",
+        "Level 2:w2",
+        "Level 2:w3",
+        "Level 2:w4",
+        "Level 2:w5"
+      ]
+    },
+    {
+      "category": "Finishes",
+      "material": "Interior paint",
+      "quantity": 18,
+      "unit": "gallon",
+      "unit_price": 35.0,
+      "total_price": 630.0,
+      "waste_factor": 0.05,
+      "source_elements": [
+        "Level 1:r1",
+        "Level 1:r2",
+        "Level 2:r1",
+        "Level 2:r2"
+      ]
+    },
+    {
+      "category": "Finishes",
+      "material": "Joint compound (bucket)",
+      "quantity": 3,
+      "unit": "bucket",
+      "unit_price": 18.0,
+      "total_price": 54.0,
+      "waste_factor": 0.0,
+      "source_elements": [
+        "Level 1:w1",
+        "Level 1:w2",
+        "Level 1:w3",
+        "Level 1:w4",
+        "Level 1:w5",
+        "Level 2:w1",
+        "Level 2:w2",
+        "Level 2:w3",
+        "Level 2:w4",
+        "Level 2:w5"
+      ]
+    },
+    {
+      "category": "Finishes",
+      "material": "Rubber base 100 mm",
+      "quantity": 109.2,
+      "unit": "m",
+      "unit_price": 4.0,
+      "total_price": 436.8,
+      "waste_factor": 0.05,
+      "source_elements": [
+        "Level 1:r1",
+        "Level 1:r2",
+        "Level 2:r1",
+        "Level 2:r2"
+      ]
+    },
+    {
+      "category": "Finishes",
+      "material": "Tile adhesive (bag, ~5 m2)",
+      "quantity": 14,
+      "unit": "bag",
+      "unit_price": 22.0,
+      "total_price": 308.0,
+      "waste_factor": 0.05,
+      "source_elements": [
+        "Level 1:r2",
+        "Level 2:r2"
+      ]
+    },
+    {
+      "category": "Masonry",
+      "material": "Concrete block 190 mm",
+      "quantity": 2748,
+      "unit": "block",
+      "unit_price": 2.5,
+      "total_price": 6870.0,
+      "waste_factor": 0.05,
+      "source_elements": [
+        "Level 1:w1",
+        "Level 1:w2",
+        "Level 1:w3",
+        "Level 1:w4",
+        "Level 2:w1",
+        "Level 2:w2",
+        "Level 2:w3",
+        "Level 2:w4"
+      ]
+    },
+    {
+      "category": "Masonry",
+      "material": "Mortar mix (bag)",
+      "quantity": 70,
+      "unit": "bag",
+      "unit_price": 9.0,
+      "total_price": 630.0,
+      "waste_factor": 0.1,
+      "source_elements": [
+        "Level 1:w1",
+        "Level 1:w2",
+        "Level 1:w3",
+        "Level 1:w4",
+        "Level 2:w1",
+        "Level 2:w2",
+        "Level 2:w3",
+        "Level 2:w4"
+      ]
+    },
+    {
+      "category": "Openings",
+      "material": "Exterior door D2, 900 x 2100 mm",
+      "quantity": 2,
+      "unit": "each",
+      "unit_price": 650.0,
+      "total_price": 1300.0,
+      "waste_factor": 0.0,
+      "source_elements": [
+        "Level 1:d1",
+        "Level 2:d1"
+      ]
+    },
+    {
+      "category": "Openings",
+      "material": "Interior door D1, 900 x 2100 mm",
+      "quantity": 2,
+      "unit": "each",
+      "unit_price": 220.0,
+      "total_price": 440.0,
+      "waste_factor": 0.0,
+      "source_elements": [
+        "Level 1:d2",
+        "Level 2:d2"
+      ]
+    },
+    {
+      "category": "Openings",
+      "material": "Window WN1, 1200 x 1200 mm",
+      "quantity": 2,
+      "unit": "each",
+      "unit_price": 480.0,
+      "total_price": 960.0,
+      "waste_factor": 0.0,
+      "source_elements": [
+        "Level 1:n1",
+        "Level 2:n1"
+      ]
+    },
+    {
+      "category": "Thermal",
+      "material": "Insulation batt (bag, ~7 m2)",
+      "quantity": 7,
+      "unit": "bag",
+      "unit_price": 45.0,
+      "total_price": 315.0,
+      "waste_factor": 0.05,
+      "source_elements": [
+        "Level 1:w5",
+        "Level 2:w5"
+      ]
+    },
+    {
+      "category": "Wood",
+      "material": "Stud 38 x 89 mm x 2.4 m",
+      "quantity": 61,
+      "unit": "piece",
+      "unit_price": 6.0,
+      "total_price": 366.0,
+      "waste_factor": 0.1,
+      "source_elements": [
+        "Level 1:w5",
+        "Level 2:w5"
+      ]
+    }
+  ],
+  "category_subtotals": [
+    {
+      "category": "Finishes",
+      "subtotal": 9230.8
+    },
+    {
+      "category": "Masonry",
+      "subtotal": 7500.0
+    },
+    {
+      "category": "Openings",
+      "subtotal": 2700.0
+    },
+    {
+      "category": "Thermal",
+      "subtotal": 315.0
+    },
+    {
+      "category": "Wood",
+      "subtotal": 366.0
+    }
+  ],
+  "grand_total": 20111.8,
+  "assumptions": [
+    "Level 1 door d2 had no type; used default D1",
+    "Level 1 room Kitchen had no base finish; used default Rubber base",
+    "Room wall paint area = room perimeter x floor height (openings not subtracted)",
+    "Level 2 door d2 had no type; used default D1",
+    "Level 2 room Kitchen had no base finish; used default Rubber base"
+  ]
+}

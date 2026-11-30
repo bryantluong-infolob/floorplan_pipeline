@@ -1,0 +1,7 @@
+{
+  "_note": "What each test PDF should produce. Keyed by file name. plan_sheets = sheet numbers of the floor plans to use; levels = the floors that should come out. Add an entry for every PDF you put in bench/pdfs.",
+  "casco_bay_hs_bidset_2018.pdf": {"plan_sheets": ["A101"], "levels": ["Level 1", "Level 2"]},
+  "garrett.pdf":  {"plan_sheets": ["A-1.1"], "levels": ["Level 1"]},
+  "holabird.pdf": {"plan_sheets": ["A-0.5", "A-0.6"], "levels": ["Level 1", "Level 2"]},
+  "set.pdf":      {"plan_sheets": ["A2.1"], "levels": ["Level 1"]}
+}

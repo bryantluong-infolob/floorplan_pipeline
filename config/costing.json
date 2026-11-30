@@ -1,0 +1,9 @@
+{
+  "_note": "How labor and markups are applied. Labor rate = BLS wage for the trade x (1 + labor_burden).",
+  "labor_burden": 0.4,
+  "_labor_burden": "payroll taxes, workers' comp, insurance and benefits on top of wages",
+  "overhead_and_profit": 0.15,
+  "_overhead_and_profit": "contractor overhead and profit, applied to the subtotal",
+  "default_location": null,
+  "_default_location": "used when a project's location can't be read from its drawings, e.g. 'Portland, ME'"
+}

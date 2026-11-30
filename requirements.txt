@@ -1,0 +1,12 @@
+pymupdf>=1.24
+jsonschema>=4.20
+oci>=2.120        # only needed when STORAGE=oci
+pytest>=8.0       # tests
+flask>=3.0
+shapely>=2.0
+numpy>=1.26
+scipy>=1.11
+scikit-image>=0.22
+opencv-python-headless>=4.8
+rapidocr>=3            # OCR for text drawn as shapes / scanned pages (downloads models on first use)
+onnxruntime>=1.20

@@ -1,0 +1,171 @@
+{
+  "_note": "How much of each material one unit of an assembly needs. PLACEHOLDER quantities - check against real assemblies. Units match the standard file (meters).",
+  "wall_types": {
+    "W1": {
+      "description": "Interior stud wall, drywall both sides, insulated",
+      "per_m2": {
+        "drywall_sheet": 0.694,
+        "stud": 1.25,
+        "insulation_batt_bag": 0.143,
+        "drywall_screws_box": 0.07,
+        "joint_compound": 0.02
+      }
+    },
+    "W2": {
+      "description": "Exterior 190 mm concrete block, drywall on the inside face",
+      "per_m2": {
+        "cmu_block": 12.5,
+        "mortar_bag": 0.3,
+        "drywall_sheet": 0.347,
+        "drywall_screws_box": 0.035,
+        "joint_compound": 0.01
+      }
+    }
+  },
+  "opening_types": {
+    "D1": {
+      "each": {
+        "door_d1": 1
+      }
+    },
+    "D2": {
+      "each": {
+        "door_d2": 1
+      }
+    },
+    "WN1": {
+      "each": {
+        "window_wn1": 1
+      }
+    }
+  },
+  "floor_finishes": {
+    "Ceramic tile": {
+      "per_m2": {
+        "ceramic_tile": 1.0,
+        "tile_adhesive_bag": 0.2
+      }
+    },
+    "Carpet": {
+      "per_m2": {
+        "carpet": 1.0
+      }
+    },
+    "Vinyl plank": {
+      "per_m2": {
+        "vinyl_plank": 1.0
+      }
+    },
+    "Vinyl Composition Tile": {
+      "per_m2": {
+        "vct": 1.0
+      }
+    },
+    "Entry Mat": {
+      "per_m2": {
+        "entry_mat": 1.0
+      }
+    },
+    "Rubber Flooring": {
+      "per_m2": {
+        "rubber_flooring": 1.0
+      }
+    },
+    "Existing": {
+      "per_m2": {}
+    }
+  },
+  "wall_finishes": {
+    "Paint": {
+      "per_m2": {
+        "paint_gallon": 0.054
+      }
+    },
+    "Vinyl Wallcovering": {
+      "per_m2": {
+        "vinyl_wallcovering": 1.0
+      }
+    },
+    "Existing": {
+      "per_m2": {}
+    },
+    "Brick": {
+      "per_m2": {}
+    }
+  },
+  "ceiling_finishes": {
+    "Gypsum board": {
+      "per_m2": {
+        "drywall_sheet": 0.347,
+        "drywall_screws_box": 0.035
+      }
+    },
+    "Existing": {
+      "per_m2": {}
+    }
+  },
+  "base_finishes": {
+    "Rubber base": {
+      "per_m": {
+        "rubber_base": 1.0
+      }
+    },
+    "Existing": {
+      "per_m": {}
+    }
+  },
+  "defaults": {
+    "wall_type": {
+      "exterior": "W2",
+      "interior": "W1"
+    },
+    "opening_type": {
+      "door": "D1",
+      "window": "WN1"
+    },
+    "finishes": {
+      "floor": "Vinyl plank",
+      "walls": "Paint",
+      "ceiling": "Gypsum board",
+      "base": "Rubber base"
+    }
+  },
+  "_aliases": {
+    "_note": "Other names for the same finish, as drawings write them",
+    "Carpet": [
+      "CPT",
+      "Carpet Tile"
+    ],
+    "Vinyl Composition Tile": [
+      "VCT"
+    ],
+    "Rubber Base": [
+      "RB",
+      "Resilient Base"
+    ],
+    "Paint": [
+      "PT",
+      "Painted"
+    ],
+    "Entry Mat": [
+      "MAT",
+      "Walk-Off Mat"
+    ],
+    "Vinyl Wallcovering": [
+      "VWC",
+      "VYC",
+      "Vinyl Wall Covering"
+    ],
+    "Gypsum Board": [
+      "GWB",
+      "GYP BD"
+    ],
+    "Ceramic Tile": [
+      "CT"
+    ],
+    "Existing": [
+      "EXG",
+      "EXIST"
+    ]
+  }
+}

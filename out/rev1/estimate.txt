@@ -1,0 +1,34 @@
+Cost estimate: Sample House (Rev 1)
+Prices: PLACEHOLDER prices - replace with RSMeans, supplier, or company prices (2026-11-13)
+
+Category   Material                                  Qty Unit     Unit price       Total
+----------------------------------------------------------------------------------------
+Finishes   Carpet                                  105.6 m2           $25.00   $2,640.00
+Finishes   Ceramic floor tile                       70.4 m2           $30.00   $2,112.00
+Finishes   Drywall screws (box of 1000)               17 box          $25.00     $425.00
+Finishes   Drywall sheet 1.2 x 2.4 m                 175 sheet        $15.00   $2,625.00
+Finishes   Interior paint                             18 gallon       $35.00     $630.00
+Finishes   Joint compound (bucket)                     3 bucket       $18.00      $54.00
+Finishes   Rubber base 100 mm                      109.2 m             $4.00     $436.80
+Finishes   Tile adhesive (bag, ~5 m2)                 14 bag          $22.00     $308.00
+Masonry    Concrete block 190 mm                    2748 block         $2.50   $6,870.00
+Masonry    Mortar mix (bag)                           70 bag           $9.00     $630.00
+Openings   Exterior door D2, 900 x 2100 mm             2 each        $650.00   $1,300.00
+Openings   Interior door D1, 900 x 2100 mm             2 each        $220.00     $440.00
+Openings   Window WN1, 1200 x 1200 mm                  2 each        $480.00     $960.00
+Thermal    Insulation batt (bag, ~7 m2)                7 bag          $45.00     $315.00
+Wood       Stud 38 x 89 mm x 2.4 m                    61 piece         $6.00     $366.00
+----------------------------------------------------------------------------------------
+                                                                   Finishes:   $9,230.80
+                                                                    Masonry:   $7,500.00
+                                                                   Openings:   $2,700.00
+                                                                    Thermal:     $315.00
+                                                                       Wood:     $366.00
+                                                                      TOTAL:  $20,111.80
+
+Assumptions:
+  - Level 1 door d2 had no type; used default D1
+  - Level 1 room Kitchen had no base finish; used default Rubber base
+  - Room wall paint area = room perimeter x floor height (openings not subtracted)
+  - Level 2 door d2 had no type; used default D1
+  - Level 2 room Kitchen had no base finish; used default Rubber base

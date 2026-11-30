@@ -1,0 +1,12 @@
+{
+  "_note": "Words that mark a room label on a floor plan. Edit freely (other languages, building types).",
+  "residential": ["BEDROOM", "BED", "BATH", "BATHROOM", "KITCHEN", "LIVING", "DINING", "FAMILY",
+                  "GARAGE", "LAUNDRY", "CLOSET", "CLO", "PANTRY", "FOYER", "ENTRY", "DEN", "STUDY",
+                  "MASTER", "PORCH", "MUDROOM", "POWDER", "W.I.C.", "WIC"],
+  "commercial":  ["OFFICE", "CONFERENCE", "LOBBY", "RECEPTION", "STORAGE", "MECH", "MECHANICAL",
+                  "ELEC", "ELECTRICAL", "JANITOR", "JAN", "RESTROOM", "TOILET", "WOMEN", "MEN",
+                  "BREAK", "CORRIDOR", "CORR", "STAIR", "ELEVATOR", "ELEV", "VESTIBULE", "OPEN",
+                  "WORKROOM", "COPY", "SERVER", "IT", "WAITING", "EXAM"],
+  "school":      ["CLASSROOM", "CLASS", "LAB", "LIBRARY", "GYM", "GYMNASIUM", "CAFETERIA",
+                  "AUDITORIUM", "NURSE", "ADMIN", "MEDIA", "MUSIC", "ART", "TEACHER"]
+}

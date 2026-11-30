@@ -1,0 +1,27 @@
+{
+  "name": "PLACEHOLDER prices - replace with RSMeans, supplier, or company prices",
+  "currency": "USD",
+  "date": "2026-11-13",
+  "prices": {
+    "drywall_sheet": 15.0,
+    "stud": 6.0,
+    "insulation_batt_bag": 45.0,
+    "drywall_screws_box": 25.0,
+    "joint_compound": 18.0,
+    "cmu_block": 2.5,
+    "mortar_bag": 9.0,
+    "paint_gallon": 35.0,
+    "ceramic_tile": 30.0,
+    "tile_adhesive_bag": 22.0,
+    "carpet": 25.0,
+    "vinyl_plank": 28.0,
+    "rubber_base": 4.0,
+    "door_d1": 220.0,
+    "door_d2": 650.0,
+    "window_wn1": 480.0,
+    "vct": 32.0,
+    "entry_mat": 140.0,
+    "vinyl_wallcovering": 30.0,
+    "rubber_flooring": 70.0
+  }
+}

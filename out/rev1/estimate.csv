@@ -1,0 +1,16 @@
+category,material,quantity,unit,unit_price,total_price
+Finishes,Carpet,105.6,m2,25.0,2640.0
+Finishes,Ceramic floor tile,70.4,m2,30.0,2112.0
+Finishes,Drywall screws (box of 1000),17,box,25.0,425.0
+Finishes,Drywall sheet 1.2 x 2.4 m,175,sheet,15.0,2625.0
+Finishes,Interior paint,18,gallon,35.0,630.0
+Finishes,Joint compound (bucket),3,bucket,18.0,54.0
+Finishes,Rubber base 100 mm,109.2,m,4.0,436.8
+Finishes,"Tile adhesive (bag, ~5 m2)",14,bag,22.0,308.0
+Masonry,Concrete block 190 mm,2748,block,2.5,6870.0
+Masonry,Mortar mix (bag),70,bag,9.0,630.0
+Openings,"Exterior door D2, 900 x 2100 mm",2,each,650.0,1300.0
+Openings,"Interior door D1, 900 x 2100 mm",2,each,220.0,440.0
+Openings,"Window WN1, 1200 x 1200 mm",2,each,480.0,960.0
+Thermal,"Insulation batt (bag, ~7 m2)",7,bag,45.0,315.0
+Wood,Stud 38 x 89 mm x 2.4 m,61,piece,6.0,366.0

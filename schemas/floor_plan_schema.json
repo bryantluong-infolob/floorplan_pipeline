@@ -1,0 +1,363 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "floor_plan_schema.json",
+  "title": "Standard Floor Plan Format",
+  "description": "Handoff between the standardizer and the 3D builder. One file per building.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "project",
+    "revision",
+    "source_pdf_hash",
+    "units",
+    "floors"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.2"
+    },
+    "project": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "type": "string"
+    },
+    "source_pdf_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "units": {
+      "enum": [
+        "m",
+        "ft"
+      ]
+    },
+    "floors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/floor"
+      }
+    },
+    "types": {
+      "$ref": "#/$defs/types"
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "source": {
+      "description": "Where this element came from in the PDF. bbox is [x0, y0, x1, y1] in PDF points.",
+      "type": "object",
+      "required": [
+        "page",
+        "bbox"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bbox": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "floor": {
+      "type": "object",
+      "required": [
+        "level",
+        "elevation",
+        "height",
+        "walls",
+        "openings",
+        "rooms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "type": "string",
+          "description": "e.g. Basement, Level 1, Level 2"
+        },
+        "elevation": {
+          "type": "number",
+          "description": "Height of this floor above ground level"
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Floor-to-floor height"
+        },
+        "source_sheet": {
+          "type": "string",
+          "description": "Sheet number, e.g. A-102"
+        },
+        "walls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/wall"
+          }
+        },
+        "openings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/opening"
+          }
+        },
+        "rooms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/room"
+          }
+        },
+        "same_as": {
+          "type": "string",
+          "description": "Level name of an identical floor; if set, walls/openings/rooms/junctions may be empty and that floor is copied"
+        },
+        "junctions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/junction"
+          }
+        },
+        "source_view": {
+          "type": "string",
+          "description": "Caption of the drawing on the sheet this floor came from, e.g. LEVEL 2"
+        }
+      }
+    },
+    "wall": {
+      "type": "object",
+      "required": [
+        "id",
+        "start",
+        "end",
+        "thickness",
+        "confidence",
+        "source"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/point"
+        },
+        "end": {
+          "$ref": "#/$defs/point"
+        },
+        "thickness": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "wall_type": {
+          "type": "string",
+          "description": "Code from types.walls; blank if not found"
+        }
+      }
+    },
+    "opening": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "wall_id",
+        "offset",
+        "width",
+        "height",
+        "confidence",
+        "source"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "door",
+            "window"
+          ]
+        },
+        "wall_id": {
+          "type": "string",
+          "description": "id of the wall this opening sits in"
+        },
+        "offset": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Distance from the wall's start point to the opening's near edge"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "sill_height": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Windows only: height of the bottom of the window above the floor"
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "type_code": {
+          "type": "string",
+          "description": "Code from types.openings; blank if not found"
+        }
+      }
+    },
+    "room": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "outline",
+        "confidence",
+        "source"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string",
+          "description": "Room number, if the plan uses one"
+        },
+        "outline": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          },
+          "minItems": 3
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "finishes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "floor": {
+              "type": "string"
+            },
+            "walls": {
+              "type": "string"
+            },
+            "ceiling": {
+              "type": "string"
+            },
+            "base": {
+              "type": "string"
+            }
+          }
+        },
+        "tag_area_m2": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Area printed on the room's tag on the drawing, if any (used to check the outline)"
+        }
+      }
+    },
+    "junction": {
+      "type": "object",
+      "required": [
+        "point",
+        "walls"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "point": {
+          "$ref": "#/$defs/point"
+        },
+        "walls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "description": "ids of the walls that meet at this point"
+        }
+      }
+    },
+    "types": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Wall type legend and door/window type list for the building",
+      "properties": {
+        "walls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/type_entry"
+          }
+        },
+        "openings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/type_entry"
+          }
+        }
+      }
+    },
+    "type_entry": {
+      "type": "object",
+      "required": [
+        "code",
+        "description"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "e.g. W1, D2"
+        },
+        "description": {
+          "type": "string",
+          "description": "e.g. 2x4 studs at 16 in, 5/8 in drywall both sides"
+        },
+        "material": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
