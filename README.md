@@ -168,19 +168,6 @@ By default everything runs locally. Buckets are folders under `data/buckets/`
 and the database is SQLite at `data/pipeline.db`. The raw bucket refuses
 overwrites and deletes, like the OCI retention rule.
 
-To use OCI Object Storage instead:
-
-```bash
-export STORAGE=oci                       # uses ~/.oci/config
-export OCI_AUTH=instance_principal       # optional, when running on an OCI VM
-export INCOMING_BUCKET=floorplans-incoming RAW_BUCKET=floorplans-raw \
-       PAGES_BUCKET=floorplans-pages QUARANTINE_BUCKET=floorplans-quarantine \
-       OUTPUT_BUCKET=floorplans-output
-```
-
-Create those five buckets first, and add the retention rule to the raw
-bucket in the OCI console. All settings are in `pipeline/settings.py`.
-
 ## What's saved per page (for classification, step 5)
 
 `pages/{doc_hash}/{page_no}/` holds `thumb.png` (72 DPI), `text.json`
@@ -255,8 +242,8 @@ the result with the typical range for the building type.
   keeps only part of the structure, envelope and site allowances.
 - Both can be changed on the results page or with `estimate-doc --building-type ...
   --project-type ...`.
-- The rates in `config/allowances.json` are **rough rule-of-thumb figures**, not
-  sourced prices; replace them with your own.
+- The rates in `config/allowances.json` are **rough estimates**, not
+  sourced prices; will be replaced later with official costs.
 
 ## Cost estimator settings (`config/`)
 
@@ -275,16 +262,3 @@ any estimate.
 
 Anything the estimator had to assume (a wall with no type, a room with no
 finish) is listed under "Assumptions" in every estimate.
-
-## Known limits
-
-- Plans don't name wall types, so walls get a default: exterior walls
-  (room on one side only) use W2, interior walls use W1. Change these
-  under `defaults` in `config/recipes.json`.
-
-- Wall areas use centerline lengths, so corners are counted slightly twice.
-  Fine for a takeoff; refine later if needed.
-- Room wall paint area is perimeter × height without subtracting openings
-  (listed as an assumption).
-- Floor plans don't show structure, foundations, roofing, plumbing,
-  electrical, or HVAC. This is a takeoff of what the plans show.
