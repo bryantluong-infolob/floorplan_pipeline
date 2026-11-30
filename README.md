@@ -2,23 +2,6 @@
 
 Upload a vector PDF plan set and it is checked, saved, standardized, and stored. The cost estimate is a separate step you run when you want it.
 
-| Strategy step | Status | Code |
-|---|---|---|
-| 1. Upload | Built | `pipeline/web.py` (upload page), `pipeline/ingest.py` → `upload()` |
-| 2. Validate | Built | `pipeline/validate.py` |
-| 3. Store raw PDF | Built | `pipeline/ingest.py` → `process_incoming()` |
-| 4. Split into pages | Built | `pipeline/ingest.py` → `split_document()` |
-| 5. Classify pages | Built (rules + set profile; vision model fallback later) | `pipeline/classify.py` |
-| 6. Clear images of scans | Not yet | |
-| 7. Extract floor plan | Built for **vector** pages; scanned pages not yet | `pipeline/extract_vector.py` |
-| 8. Manual review | Pick floor plan pages, level and scale on the results page (editing walls/rooms not yet) | `pipeline/web.py` → `/review` |
-| 9. Assemble floors | Built (default heights, corner alignment) | `pipeline/standardize.py` |
-| 10. Check standard file | Built | `pipeline/standardize.py` → `check()` |
-| 12. Estimate material costs | Built; runs only when asked | `pipeline/cost/estimate.py`, `estimate_document()` |
-
-`samples/standard_building_example.json` is a hand-written standard file
-you can still run the estimator on directly.
-
 ## What's been tested on real plan sets
 
 | Set | Floor plans found | Notes |
