@@ -20,6 +20,10 @@
         "drywall_screws_box": 0.035,
         "joint_compound": 0.01
       }
+    },
+    "GLAZED": {
+      "description": "Storefront or curtain wall filling a gap between walls; its glass is priced as its window, so the wall itself adds no materials",
+      "per_m2": {}
     }
   },
   "opening_types": {
@@ -36,6 +40,12 @@
     "WN1": {
       "each": {
         "window_wn1": 1
+      }
+    },
+    "GLZ": {
+      "description": "Window or storefront priced by its glass area (width x height); used for windows without a recipe of their own",
+      "per_m2": {
+        "window_glazing": 1.0
       }
     }
   },
@@ -121,7 +131,7 @@
     },
     "opening_type": {
       "door": "D1",
-      "window": "WN1"
+      "window": "GLZ"
     },
     "finishes": {
       "floor": "Vinyl plank",

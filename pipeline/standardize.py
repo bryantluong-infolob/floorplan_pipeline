@@ -188,6 +188,8 @@ def check(building):
 def low_confidence(building):
     items = []
     for f in building["floors"]:
+        # on a corrected floor, what you marked fine or changed has confidence 1.0; the rest is
+        # still unchecked
         for group in ("walls", "openings", "rooms"):
             for e in f[group]:
                 if e["confidence"] < settings.REVIEW_CONFIDENCE:
@@ -197,24 +199,39 @@ def low_confidence(building):
 
 
 # ---------------------------------------------------------------- run
-def standardize(doc_hash, storage=None, conn=None):
+def standardize(doc_hash, storage=None, conn=None, progress=None):
     storage = storage or get_storage()
     conn = conn or db.connect()
     doc = db.get_document(conn, doc_hash)
     notes, floors, sources = [], [], []
     room_words = load_room_words()
 
+    # OCR failures from splitting (title blocks of pages without real text)
+    for page_no in range(len(db.pages_done(conn, doc_hash))):
+        key = f"pages/{doc_hash}/{page_no:04d}/ocr_error.json"
+        if storage.exists(settings.PAGES_BUCKET, key):
+            err = get_json(storage, settings.PAGES_BUCKET, key)
+            notes.append(f"page {page_no + 1}: OCR of the title block failed ({err['error']}), so its "
+                         f"sheet number and title may be missing")
+
+    progress = progress or (lambda *a, **kw: None)
     # Step 5
+    progress("Finding the floor plans", phase="classify")
     classes = classify_document(doc_hash, storage=storage, conn=conn)
     # Floor plans whose scale or room labels are missing are usually drawn with text as
     # shapes (or scanned): read them with OCR, then classify again with that text.
     if _ocr_floor_plans(doc_hash, classes, storage, notes):
         classes = classify_document(doc_hash, storage=storage, conn=conn)
     plan_pages = [p for p in classes["pages"] if p["content_type"] == "floor_plan"]
+    window_families = _learn_window_codes(doc_hash, storage, classes, plan_pages, notes)
     possibly_missed = missed_plan_candidates(classes)
+    partials = partial_plan_pages(classes)
+    n_read = len(plan_pages) + len(partials)
 
     # Step 7
-    for p in plan_pages:
+    for n_plan, p in enumerate(plan_pages, 1):
+        progress(f"Reading floor plan {p.get('sheet_number') or 'page ' + str(p['page_no'] + 1)}",
+                 n_plan, n_read, phase="read")
         page = f"page {p['page_no'] + 1} ({p['sheet_number'] or 'no sheet number'})"
         if p["kind"] != "vector":
             notes.append(f"{page} is {p['kind']}; scanned extraction isn't built yet, so it was skipped")
@@ -225,6 +242,8 @@ def standardize(doc_hash, storage=None, conn=None):
         prefix = f"pages/{doc_hash}/{p['page_no']:04d}"
         meta = get_json(storage, settings.PAGES_BUCKET, f"{prefix}/meta.json")
         words, page_lines = load_text(storage, doc_hash, p["page_no"])
+        from .classify import parse_scale
+        sheet_scales = sorted({v for v in (parse_scale(l["text"])[0] for l in (page_lines or [])) if v and 4 <= v <= 400})
         drawings = page_drawings(doc_hash, p["page_no"], storage=storage)
         views = [v for v in p.get("views", []) if v.get("scale_n")]
         if views:
@@ -253,7 +272,7 @@ def standardize(doc_hash, storage=None, conn=None):
                     l_clip = [l for l in (page_lines or []) if box[0] - 8 <= (l["bbox"][0] + l["bbox"][2]) / 2 <= box[2] + 8
                               and box[1] - 8 <= (l["bbox"][1] + l["bbox"][3]) / 2 <= box[3] + 8]
                     result = extract_floor(d_clip, w_clip, meta, v["scale_n"], level, p["sheet_number"], room_words,
-                                           lines=l_clip)
+                                           lines=l_clip, window_families=window_families, sheet_scales=sheet_scales)
                     if best is None or (result[0] and (not best[0] or len(result[0]["walls"]) > len(best[0]["walls"]))):
                         best, best_box = result, box
                 floor, fnotes, stats = best
@@ -267,13 +286,20 @@ def standardize(doc_hash, storage=None, conn=None):
         level = p["level"] or f"Unknown level (sheet {p['sheet_number'] or p['page_no'] + 1})"
         floor, fnotes, stats = extract_floor(drawings, words, meta, p["scale_n"], level,
                                              p["sheet_number"], room_words, exclude=p.get("title_block"),
-                                             lines=page_lines)
+                                             lines=page_lines, scale_from=p.get("scale_from"),
+                                             window_families=window_families, sheet_scales=sheet_scales)
         notes += [f"{page}: {n}" for n in fnotes]
         if floor:
             floors.append((p["level_order"], floor, p["confidence"]))
             sources.append(_source(floor, p, stats, None, None))
 
-    summary = {"pages": len(classes["pages"]), "floor_plan_pages": len(plan_pages),
+    # Partial plans (AREA A, B, C) carry more detail than the overall plan: read them and
+    # stitch each level's pieces together, placed on that level's overall plan.
+    if partials:
+        _stitch_partials(doc_hash, storage, partials, floors, sources, notes, room_words,
+                         window_families, progress, len(plan_pages), n_read)
+
+    summary = {"pages": len(classes["pages"]), "floor_plan_pages": len(plan_pages) + len(partials),
                "floors": 0, "walls": 0, "doors": 0, "windows": 0, "rooms": 0}
     summary["scanned_pages"] = sum(p["kind"] in ("scanned", "hybrid") for p in classes["pages"])
     if not floors:
@@ -299,8 +325,18 @@ def standardize(doc_hash, storage=None, conn=None):
     building_type, project_type = detect_project(doc_hash, storage, classes, floors)
     notes.append(f"building type read from the drawings: {building_type}; project: {project_type}")
 
+    # Every door and window was drawn in a wall: make sure each one fits inside its wall
+    from .fit_openings import fit_openings
+    for _, f, _ in floors:
+        slid, moved, longer = fit_openings(f)
+        if slid + moved + longer:
+            notes.append(f"{f['level']}: doors and windows that ran past their wall's end were fitted "
+                         f"({slid} slid along their wall, {moved} moved to the wall piece they sit in, "
+                         f"{longer} walls lengthened slightly to hold them)")
+
     # Finishes from the room finish schedule, matched to rooms by number (or name)
     _apply_finish_schedule(doc_hash, storage, floors, notes)
+    _apply_opening_heights(doc_hash, storage, floors, notes, classes)
 
     # A set with a single floor plan and no level written on it: that floor is Level 1
     if len(floors) == 1 and floors[0][1]["level"].startswith("Unknown level"):
@@ -311,11 +347,22 @@ def standardize(doc_hash, storage=None, conn=None):
             s_["level"] = "Level 1"
 
     # Step 9
+    progress("Checking the standard file", phase="finish")
     building = {"schema_version": "1.2", "project": doc["project"] or doc["original_filename"],
                 "revision": doc["revision"] or "Unspecified", "source_pdf_hash": doc_hash,
                 "units": "m", "floors": assemble(floors, notes, read_level_heights(
                     doc_hash, storage, len(classes["pages"]),
                     {p["page_no"]: p["sheet_number"] for p in classes["pages"]}))}
+    # Floors you corrected on the edit page: your version replaces the reading (and the
+    # reading is scored against it, as test data for the reader)
+    from .corrections import apply as apply_corrections
+    as_read = json.loads(json.dumps(building["floors"]))
+    correction_scores = apply_corrections(storage, doc_hash, building["floors"], notes)
+    as_read_key = f"standard/{doc_hash}.as_read.json"     # the reading itself, for the test harness
+    if correction_scores:
+        storage.put_bytes(settings.OUTPUT_BUCKET, as_read_key, json.dumps({"floors": as_read}).encode())
+    elif storage.exists(settings.OUTPUT_BUCKET, as_read_key):
+        storage.delete(settings.OUTPUT_BUCKET, as_read_key)
     for f in building["floors"]:
         src = next((g for g in building["floors"] if g["level"] == f.get("same_as")), f)
         summary["floors"] += 1
@@ -337,34 +384,118 @@ def standardize(doc_hash, storage=None, conn=None):
     status = "needs_review" if (problems or uncertain or possibly_missed) else "standardized"
     db.set_document_status(conn, doc_hash, status)
     _save_review(storage, doc_hash, status, notes, possibly_missed + problems + uncertain, classes, sources,
-                 location, building_type, project_type)
+                 location, building_type, project_type, correction_scores)
     return {"status": status, "summary": summary, "notes": notes,
             "problems": possibly_missed + problems, "uncertain": uncertain}
 
 
-def missed_plan_candidates(classes):
-    """Pages that look like floor plans but weren't recognized as one."""
+def partial_plan_pages(classes):
+    """Partial floor plans ("PARTIAL FIRST FLOOR PLAN - AREA A"): plans that would be floor
+    plans but for the word PARTIAL, with a level and a scale, read from vector drawings."""
+    from .classify import NOT_FLOOR_PLAN
+    others = [w for w in NOT_FLOOR_PLAN if w != "PARTIAL"]
     out = []
+    for p in classes["pages"]:
+        t = (p.get("title") or "").upper()
+        if (p["content_type"] != "floor_plan" and re.search(r"\bPARTIAL\b", t) and re.search(r"\bPLANS?\b", t)
+                and not any(re.search(rf"\b{re.escape(w)}\b", t) for w in others)
+                and p.get("level") and p.get("scale_n") and p["kind"] == "vector"):
+            out.append(p)
+    return out
+
+
+def _stitch_partials(doc_hash, storage, partials, floors, sources, notes, room_words, window_families,
+                     progress, done, total):
+    from .classify import parse_scale
+    from .stitch import stitch
+    by_level = {}
+    for i, p in enumerate(partials, 1):
+        progress(f"Reading partial plan {p.get('sheet_number') or 'page ' + str(p['page_no'] + 1)}",
+                 done + i, total, phase="read")
+        meta = get_json(storage, settings.PAGES_BUCKET, f"pages/{doc_hash}/{p['page_no']:04d}/meta.json")
+        words, page_lines = load_text(storage, doc_hash, p["page_no"])
+        sheet_scales = sorted({v for v in (parse_scale(l["text"])[0] for l in (page_lines or [])) if v and 4 <= v <= 400})
+        try:
+            floor, fnotes, stats = extract_floor(page_drawings(doc_hash, p["page_no"], storage=storage), words, meta,
+                                                 p["scale_n"], p["level"], p["sheet_number"], room_words,
+                                                 exclude=p.get("title_block"), lines=page_lines,
+                                                 window_families=window_families, sheet_scales=sheet_scales)
+        except Exception as e:                           # one bad sheet shouldn't stop the set
+            notes.append(f"partial plan {p['sheet_number']}: couldn't be read ({e})")
+            continue
+        if floor:
+            by_level.setdefault(p["level"], []).append((p, floor, stats))
+    for level, pieces in by_level.items():
+        at = next((i for i, f in enumerate(floors) if f[1]["level"] == level), None)
+        base = floors[at][1] if at is not None else None
+        stitched, snotes = stitch([f for _, f, _ in pieces], base)
+        notes += snotes
+        if stitched is None:
+            continue
+        stitched["level"] = level
+        if at is not None:
+            floors[at] = (floors[at][0], stitched, floors[at][2])
+            stitched["source_sheet"] = f"{stitched['source_sheet']} on {base['source_sheet']}"
+        else:
+            p, _, stats = pieces[0]
+            floors.append((p.get("level_order"), stitched, p["confidence"]))
+            sources.append(_source(stitched, p, stats, None, None))
+
+
+NOT_A_PLAN_TITLE = re.compile(
+    r"\b(SCHEDULES?|NOTES|LEGENDS?|CODE|STUDY|WALL TYPES|TYPES|DIAGRAMS?|COVER|DETAILS?|ELEVATIONS?|SECTIONS?|"
+    r"ASSEMBLIES|PANELBOARD|CASEWORK|SPECIFICATIONS?|ABBREVIATIONS|INDEX|RISER|ONE[- ]LINE)\b", re.I)
+
+
+def missed_plan_candidates(classes):
+    """Pages that look like floor plans but weren't recognized as one. A page needs room
+    names, a scale or a plan-like title (PLAN, LAYOUT, FLOOR, LEVEL), and a title that doesn't say
+    it's something else (schedules, notes, code study, ceiling plan...)."""
+    from .classify import NOT_FLOOR_PLAN
+    from .sheets import is_engineering
     found = {p["sheet_number"] for p in classes["pages"] if p["content_type"] == "floor_plan"}
+    pages = []
     for p in classes["pages"]:
         if p["content_type"] == "floor_plan" or p.get("method") == "review":
             continue
         excluded = any("not a floor plan" in n or "detail size" in n or "engineering discipline" in n
                        for n in p["notes"])
-        from .sheets import is_engineering
-        if is_engineering(p["sheet_number"]):
+        title = (p.get("title") or "").upper()
+        if (excluded or is_engineering(p["sheet_number"]) or p["kind"] != "vector"
+                or p["content_type"] not in ("other", "title_sheet")
+                or not (p.get("scale_n") or re.search(r"\b(PLAN|LAYOUT|FLOOR|LEVEL)\b", title))
+                or len(p["room_words"]) < 2 or NOT_A_PLAN_TITLE.search(title)
+                or any(re.search(rf"\b{re.escape(w)}\b", title) for w in NOT_FLOOR_PLAN)):
             continue
-        if p["kind"] == "vector" and len(p["room_words"]) >= 2 and not excluded and \
-                p["content_type"] in ("other", "title_sheet"):
-            out.append(f"page {p['page_no'] + 1}{' (' + p['sheet_number'] + ')' if p['sheet_number'] else ''} "
-                       f"might be a floor plan: it has room names ({', '.join(p['room_words'][:4])}) but "
-                       f"wasn't recognized. If it is, tick Floor plan under its preview (level and scale fill in "
-                       f"automatically).")
+        pages.append(p)
+    out = [f"page {p['page_no'] + 1}{' (' + p['sheet_number'] + ')' if p['sheet_number'] else ''} "
+           f"might be a floor plan: it has room names ({', '.join(p['room_words'][:4])}) but "
+           f"wasn't recognized. If it is, tick Floor plan under its preview (level and scale fill in "
+           f"automatically)." for p in pages]
     for sheet, title in classes.get("sheet_index", {}).items():
         from .classify import content_from_title
+        if is_engineering(sheet) or any(re.search(rf"\b{re.escape(w)}\b", title.upper()) for w in NOT_FLOOR_PLAN):
+            continue                                   # telecom, civil, landscape... sheets aren't floor plans
         if content_from_title(title) == "floor_plan" and sheet not in found:
             out.append(f"the sheet index lists {sheet} {title}, but no page was recognized as that floor plan")
     return out
+
+
+def _learn_window_codes(doc_hash, storage, classes, plan_pages, notes):
+    """Which tag families (W, SF, CW...) are windows in this set; see pipeline/windows.py."""
+    from .windows import learn_window_codes
+    if not plan_pages:
+        return set()
+    pages = []
+    for p in classes["pages"]:
+        try:
+            pages.append(load_text(storage, doc_hash, p["page_no"]))
+        except Exception:
+            pages.append(([], []))
+    plan_words = [w for p in plan_pages for w in pages[p["page_no"]][0]] if len(pages) == len(classes["pages"]) else []
+    families, wnotes = learn_window_codes(plan_words, pages)
+    notes += wnotes
+    return families
 
 
 def _ocr_floor_plans(doc_hash, classes, storage, notes):
@@ -390,6 +521,64 @@ def _ocr_floor_plans(doc_hash, classes, storage, notes):
         notes.append(f"page {p['page_no'] + 1} ({p['sheet_number'] or 'no sheet number'}): its text is drawn "
                      f"as shapes or scanned, so it was read with OCR ({len(lines)} pieces of text)")
     return done > 0
+
+
+def _apply_opening_heights(doc_hash, storage, floors, notes, classes):
+    """Door and window heights from the set's schedules, matched by width."""
+    from .extract_vector import DOOR_H, WINDOW_H
+    from .opening_heights import TITLE_RE, apply_heights, read_size_schedules
+    from .opening_heights import read_page
+    from .sheets import is_engineering
+    pages = []
+    for p in classes["pages"]:
+        try:
+            words, lines = load_text(storage, doc_hash, p["page_no"])
+        except Exception:
+            continue
+        titles = [l for l in (lines or []) if TITLE_RE.search(l["text"]) and len(l["text"]) <= 60]
+        if not titles:
+            continue
+        # OCR only a sheet that IS a door/window schedule (its own title says so), not one that
+        # just mentions it (a cover sheet's index)
+        if not read_page(words, lines) and TITLE_RE.search(p.get("title") or "") \
+                and not is_engineering(p.get("sheet_number")):
+            # a schedule whose table is drawn as shapes: read it with OCR (once; kept with the page)
+            got = _ocr_schedule(doc_hash, storage, p, titles, notes)
+            if got:
+                words, lines = load_text(storage, doc_hash, p["page_no"])
+        pages.append((words, lines))
+    notes += apply_heights([f for _, f, _ in floors], read_size_schedules(pages), DOOR_H, WINDOW_H)
+
+
+def _ocr_schedule(doc_hash, storage, p, titles, notes):
+    """OCR the area under a door/window schedule's title, adding to any OCR the page has."""
+    from . import ocr
+    from .ingest import get_json
+    scope = ocr.ocr_scope(storage, doc_hash, p["page_no"])
+    if scope in ("page", "schedule"):
+        return False
+    try:
+        page = open_raw(doc_hash, storage)[p["page_no"]]
+        W, H = page.rect.width, page.rect.height
+        words, lines = [], []
+        for t in titles:
+            x0, y0 = t["bbox"][0], t["bbox"][1]
+            w_, l_ = ocr.ocr_page(page, clip=(max(0, x0 - 20), max(0, y0 - 6), min(W, x0 + 0.45 * W), min(H, y0 + 0.6 * H)))
+            words += w_
+            lines += l_
+    except Exception as e:
+        notes.append(f"page {p['page_no'] + 1}: the schedule couldn't be read with OCR ({type(e).__name__}: {e})")
+        return False
+    prefix = f"pages/{doc_hash}/{p['page_no']:04d}"
+    try:                                   # keep OCR done before (the title block's)
+        words = get_json(storage, settings.PAGES_BUCKET, f"{prefix}/ocr_words.json") + words
+        lines = get_json(storage, settings.PAGES_BUCKET, f"{prefix}/ocr_lines.json") + lines
+    except Exception:
+        pass
+    ocr.save(storage, doc_hash, p["page_no"], words, lines, "schedule")
+    notes.append(f"page {p['page_no'] + 1} ({p.get('sheet_number') or 'no sheet number'}): its schedule is drawn "
+                 f"as shapes, so it was read with OCR")
+    return True
 
 
 def _apply_finish_schedule(doc_hash, storage, floors, notes):
@@ -511,8 +700,9 @@ def _source(floor, page, stats, box, view):
 
 
 def _save_review(storage, doc_hash, status, notes, items, classes, sources=(), location=None,
-                 building_type=None, project_type=None):
+                 building_type=None, project_type=None, correction_scores=None):
     review = {"status": status, "notes": notes, "needs_review": items, "floor_sources": list(sources),
+              "correction_scores": correction_scores or {},
               "location": location, "building_type": building_type, "project_type": project_type,
               "pages": [{k: p[k] for k in ("page_no", "kind", "content_type", "sheet_number", "title",
                                             "level", "scale_text", "confidence", "method", "notes",

@@ -24,7 +24,10 @@ from .storage import get_storage
 CONFIG = Path(__file__).resolve().parents[1] / "config"
 
 # ---------------------------------------------------------------- vocabulary
-TYPE_WORDS = [
+# Built-in defaults; config/drawing_words.json overrides them so a new firm's
+# conventions can be added without changing code.
+# ---------------------------------------------------------------- vocabulary
+_DEFAULT_TYPE_WORDS = [
     ("title_sheet", ["COVER", "TITLE SHEET", "SHEET INDEX", "DRAWING INDEX", "DRAWING LIST", "INDEX OF DRAWINGS"]),
     ("schedules", ["SCHEDULE"]),
     ("details", ["DETAIL"]),
@@ -33,17 +36,43 @@ TYPE_WORDS = [
     ("floor_plan", ["PLAN"]),
 ]
 # Plans that are not floor plans
-NOT_FLOOR_PLAN = ["REFLECTED", "CEILING", "RCP", "DEMO", "DEMOLITION", "ENLARGED", "FURNITURE",
+_DEFAULT_NOT_FLOOR_PLAN = ["REFLECTED", "CEILING", "RCP", "DEMO", "DEMOLITION", "ENLARGED", "FURNITURE",
                   "ROOF", "SITE", "FOUNDATION", "FRAMING", "ELECTRICAL", "LIGHTING", "POWER",
                   "PLUMBING", "MECHANICAL", "HVAC", "FIRE", "LIFE SAFETY", "KEY PLAN", "PARTIAL",
                   "PHASING", "EQUIPMENT", "FOOD SERVICE", "SIGNAGE", "FINISH", "EGRESS", "CODE",
                   "GRADING", "LANDSCAPE", "UTILITY", "PAVING", "STORMWATER", "EROSION", "SURVEY",
                   "TOPOGRAPHIC", "LAYOUT PLAN", "PARKING"]
-SERIES = {"0": "title_sheet", "1": "floor_plan", "2": "elevation", "3": "section",
+_DEFAULT_SERIES = {"0": "title_sheet", "1": "floor_plan", "2": "elevation", "3": "section",
           "4": "enlarged", "5": "details", "6": "schedules"}
-ORDINALS = {"BASEMENT": -1, "CELLAR": -1, "LOWER": 0, "GROUND": 1, "FIRST": 1, "MAIN": 1,
+_DEFAULT_ORDINALS = {"BASEMENT": -1, "CELLAR": -1, "LOWER": 0, "GROUND": 1, "FIRST": 1, "MAIN": 1,
             "SECOND": 2, "THIRD": 3, "FOURTH": 4, "FIFTH": 5, "SIXTH": 6, "SEVENTH": 7,
             "EIGHTH": 8, "NINTH": 9, "TENTH": 10}
+
+_DEFAULT_LEVEL_PATTERNS = [r"\b(?:LEVEL|FLOOR|LVL)\s*(\d{1,2})\b"]
+
+
+def _load_words():
+    path = CONFIG / "drawing_words.json"
+    cfg = json.loads(path.read_text()) if path.exists() else {}
+    type_words = cfg.get("type_words")
+    return {
+        "type_words": [(k, [w.upper() for w in v]) for k, v in type_words.items()] if type_words
+        else _DEFAULT_TYPE_WORDS,
+        "not_floor_plan": [w.upper() for w in cfg.get("not_floor_plan", _DEFAULT_NOT_FLOOR_PLAN)],
+        "series": cfg.get("sheet_series", _DEFAULT_SERIES),
+        "ordinals": {k.upper(): int(v) for k, v in cfg.get("level_ordinals", _DEFAULT_ORDINALS).items()},
+        "level_patterns": [re.compile(p, re.I) for p in cfg.get("level_patterns", _DEFAULT_LEVEL_PATTERNS)],
+        "engineering_prefixes": tuple(cfg.get("engineering_prefixes", sheets.NON_ARCH)),
+    }
+
+
+_WORDS = _load_words()
+TYPE_WORDS = _WORDS["type_words"]
+NOT_FLOOR_PLAN = _WORDS["not_floor_plan"]
+SERIES = _WORDS["series"]
+ORDINALS = _WORDS["ordinals"]
+LEVEL_PATTERNS = _WORDS["level_patterns"]
+sheets.NON_ARCH = _WORDS["engineering_prefixes"]
 
 SHEET_RE = sheets.SHEET_RE
 
@@ -104,10 +133,11 @@ def parse_level(title):
     t = title.upper().strip()
     if re.fullmatch(r"\d{1,2}", t):
         return f"Level {int(t)}", int(t)
-    m = re.search(r"\b(?:LEVEL|FLOOR|LVL)\s*(\d{1,2})\b", t)
-    if m:
-        n = int(m.group(1))
-        return f"Level {n}", n
+    for pat in LEVEL_PATTERNS:
+        m = pat.search(t)
+        if m:
+            n = int(m.group(1))
+            return f"Level {n}", n
     for word, n in ORDINALS.items():
         if re.search(rf"\b{word}\b", t):
             name = {-1: "Basement", 0: "Lower Level"}.get(n, f"Level {n}")
@@ -406,6 +436,7 @@ def classify_document(doc_hash, storage=None, conn=None):
             if scale:
                 n, label = parse_scale(scale)
                 r["scale_n"], r["scale_text"] = n, label or scale
+                r["scale_from"] = "user" if o["scale_text"] else "other plans"
 
     out = []
     for (meta, _, _), r in zip(loaded, results):

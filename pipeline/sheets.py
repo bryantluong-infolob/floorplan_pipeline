@@ -53,7 +53,9 @@ def is_index_page(lines):
 def is_engineering(sheet):
     """Mechanical, electrical, plumbing, structural, civil, landscape, fire... sheets."""
     letter, _ = series(sheet)
-    return bool(letter) and (letter[:2] in NON_ARCH or letter[0] in "MEPSCLTKQ")
+    # prefixes come from config/drawing_words.json (engineering_prefixes): two-letter ones
+    # (FP, FA) match exactly, one-letter ones match the first letter (M, MEP, ...)
+    return bool(letter) and (letter[:2] in NON_ARCH or any(len(p) == 1 and letter[0] == p for p in NON_ARCH))
 
 
 def find_sheet_number(lines, W, H):

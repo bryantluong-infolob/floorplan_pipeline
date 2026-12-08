@@ -30,9 +30,9 @@
     },
     "units": {
       "enum": [
-        "m",
-        "ft"
-      ]
+        "m"
+      ],
+      "description": "Always metres. Values read from drawings in feet and inches are converted; the source text is kept as evidence where it matters"
     },
     "floors": {
       "type": "array",
@@ -79,6 +79,12 @@
           },
           "minItems": 4,
           "maxItems": 4
+        },
+        "by": {
+          "enum": [
+            "user"
+          ],
+          "description": "Drawn or changed by hand on the edit page"
         }
       }
     },
@@ -142,6 +148,55 @@
         "source_view": {
           "type": "string",
           "description": "Caption of the drawing on the sheet this floor came from, e.g. LEVEL 2"
+        },
+        "scale": {
+          "type": "object",
+          "description": "How the drawing's scale was decided",
+          "required": [
+            "n",
+            "source"
+          ],
+          "properties": {
+            "n": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Real size = drawn size x n"
+            },
+            "stated_n": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "source": {
+              "enum": [
+                "scale label",
+                "dimension check",
+                "door swings",
+                "user",
+                "other plans"
+              ]
+            },
+            "evidence": {
+              "type": "string"
+            },
+            "door_votes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "description": "Leafed door swings landing on standard door widths, per candidate scale"
+            }
+          },
+          "additionalProperties": false
+        },
+        "placed_on": {
+          "type": "string",
+          "description": "Overall plan sheet that the partial plans of this floor were placed on"
+        },
+        "corrected": {
+          "type": "string",
+          "description": "When this floor was corrected by hand (ISO time); absent = as read"
         }
       }
     },
@@ -236,6 +291,10 @@
         "type_code": {
           "type": "string",
           "description": "Code from types.openings; blank if not found"
+        },
+        "height_source": {
+          "type": "string",
+          "description": "Where the height came from (e.g. 'door schedule'); absent = default"
         }
       }
     },

@@ -139,5 +139,12 @@
     "unit": "m2",
     "waste": 0.08,
     "whole_units": false
+  },
+  "window_glazing": {
+    "name": "Window / storefront glazing (frame and glass)",
+    "category": "Openings",
+    "unit": "m2",
+    "waste": 0.0,
+    "whole_units": false
   }
 }

@@ -39,7 +39,10 @@ def test_good_pdf_is_stored_and_split(env):
 def test_not_a_pdf_and_corrupted_go_to_quarantine(env):
     assert ingest(env, "not_a_pdf.pdf")["status"] == "rejected"
     assert ingest(env, "corrupted.pdf")["status"] == "rejected"
-    assert set(env[0].list("floorplans-quarantine")) == {"not_a_pdf.pdf", "corrupted.pdf"}
+    storage = env[0]
+    keys = storage.list("floorplans-quarantine")
+    names = {storage.get_metadata("floorplans-quarantine", k)["original-filename"] for k in keys}
+    assert names == {"not_a_pdf.pdf", "corrupted.pdf"}          # keyed by upload id, name kept
 
 
 def test_duplicate_is_skipped(env):
@@ -213,12 +216,17 @@ def test_scanned_pages_are_skipped_with_a_note(env):
 def test_web_upload_stops_after_standardizing(tmp_path, monkeypatch):
     from pipeline import web
     storage, conn = LocalStorage(tmp_path / "buckets"), db.connect(str(tmp_path / "w.db"))
-    monkeypatch.setattr(web, "upload", lambda p: upload(p, storage=storage))
+    monkeypatch.setattr(web, "upload", lambda p, **kw: upload(p, storage=storage, **kw))
     monkeypatch.setattr(web, "process_incoming", lambda k, **kw: process_incoming(k, storage=storage, conn=conn, **kw))
-    monkeypatch.setattr(web, "standardize", lambda h: standardize(h, storage=storage, conn=conn))
+    monkeypatch.setattr(web, "standardize", lambda h, **kw: standardize(h, storage=storage, conn=conn, **kw))
+    monkeypatch.setattr(web.jobs, "INLINE", True)
     c = web.app.test_client()
+    page = c.get("/").get_data(as_text=True)
+    token = page.split('name="csrf-token" content="', 1)[1].split('"', 1)[0]
     data = {"files": (open(FIX / "house_set.pdf", "rb"), "house_set.pdf")}
-    r = c.post("/api/upload", data=data, content_type="multipart/form-data").get_json()[0]
+    job = c.post("/api/upload", data=data, content_type="multipart/form-data",
+                 headers={"X-CSRF-Token": token}).get_json()[0]
+    r = c.get(f"/api/jobs/{job['job_id']}").get_json()["result"]
     assert r["standard"]["status"] == "standardized"
     assert "Standardized and stored" in r["message"] and "$" not in r["message"]
     assert not storage.exists("floorplans-output", f"estimates/{r['doc_hash']}/estimate.json")

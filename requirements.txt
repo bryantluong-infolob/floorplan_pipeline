@@ -1,12 +1,16 @@
-pymupdf>=1.24
-jsonschema>=4.20
-oci>=2.120        # only needed when STORAGE=oci
-pytest>=8.0       # tests
-flask>=3.0
-shapely>=2.0
-numpy>=1.26
-scipy>=1.11
-scikit-image>=0.22
-opencv-python-headless>=4.8
-rapidocr>=3            # OCR for text drawn as shapes / scanned pages (downloads models on first use)
-onnxruntime>=1.20
+# Exact versions, tested together (Python 3.13 and 3.14). Change one at a time, run the
+# tests and the harness, then update the pin.
+pymupdf==2.1
+jsonschema==4.26.0
+flask==3.1.3
+shapely==2.2.0
+numpy==2.5.5
+scipy==1.18.1
+scikit-image==0.26.0
+opencv-python-headless==5.1.0.95
+# OCR for text drawn as shapes / scanned pages. Its models (about 15 MB) are fixed by the
+# rapidocr version and downloaded once, on first use.
+rapidocr==3.10.0
+onnxruntime==1.32.0
+pytest==9.2.0
+oci==2.191.0       # only needed when STORAGE=oci

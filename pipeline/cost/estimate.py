@@ -147,7 +147,11 @@ class Estimator:
                 what = f"{o['type']}s had no type" if not code else f"{o['type']}s had type {code}, which has no recipe"
                 self.assume_group(what, default, f"{label}:{o['id']}")
                 code = default
-            self.add(r["opening_types"][code]["each"], 1, f"{label}:{o['id']}")
+            recipe = r["opening_types"][code]
+            if "each" in recipe:
+                self.add(recipe["each"], 1, f"{label}:{o['id']}")
+            if "per_m2" in recipe:                      # priced by glass area
+                self.add(recipe["per_m2"], o["width"] * o["height"], f"{label}:{o['id']}")
 
     # -- rooms and finishes
     def rooms(self, floor, label):

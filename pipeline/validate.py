@@ -96,6 +96,14 @@ def validate(path, password=None, unlocked_out=None, timeout=settings.VALIDATE_T
     the PDF library can be stopped after `timeout` seconds."""
     # "spawn" starts a clean process: forking a process that already runs threads (the OCR
     # engine starts some) can deadlock
+    # Size is checked here, before starting a worker: cheap, and it uses this process's
+    # settings (a spawned worker would re-read them from the environment)
+    try:
+        size = os.path.getsize(path)
+    except OSError as e:
+        return ValidationResult("rejected", f"can't read the file ({type(e).__name__})")
+    if size > settings.MAX_FILE_MB * 1024 * 1024:
+        return ValidationResult("rejected", f"larger than {settings.MAX_FILE_MB} MB")
     ctx = mp.get_context("spawn")
     parent, child = ctx.Pipe(duplex=False)
     proc = ctx.Process(target=_worker, args=(child, path, password, unlocked_out))

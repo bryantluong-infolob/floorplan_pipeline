@@ -10,15 +10,21 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
+import uuid
 from pathlib import Path
+
+import logging
 
 import pymupdf
 
 from . import db, settings
 from .storage import get_storage
 from .validate import validate
+
+log = logging.getLogger(__name__)
 
 
 def sha256_file(path):
@@ -30,44 +36,89 @@ def sha256_file(path):
 
 
 # ---------------------------------------------------------------- step 1
-def upload(local_path, storage=None):
-    """Put a PDF in the incoming bucket. Returns its incoming key."""
+# Incoming objects are keyed by an id the pipeline generates, never by the file name, so two
+# files with the same name can't overwrite each other and nothing a user sends can become a
+# storage path. The original name travels as metadata.
+INCOMING_KEY_RE = re.compile(r"^[0-9a-f]{32}\.pdf$")
+UPLOAD_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+def incoming_key_for(upload_id):
+    """The incoming key for an upload id, or ValueError if it isn't one we could have issued."""
+    if not isinstance(upload_id, str) or not UPLOAD_ID_RE.match(upload_id):
+        raise ValueError("not a valid upload id")
+    return f"{upload_id}.pdf"
+
+
+def upload(local_path, storage=None, original_filename=None):
+    """Put a PDF in the incoming bucket. Returns its incoming key ("<32 hex>.pdf")."""
     storage = storage or get_storage()
-    key = Path(local_path).name
+    name = Path(original_filename or Path(local_path).name).name or "upload.pdf"
+    key = f"{uuid.uuid4().hex}.pdf"
     storage.put_file(settings.INCOMING_BUCKET, key, local_path,
-                     metadata={"original-filename": key})
+                     metadata={"original-filename": name})
     return key
 
 
 # ------------------------------------------------------------ steps 2-4
+def _no_progress(*a, **kw):
+    pass
+
+
 def process_incoming(incoming_key, project=None, revision=None, supersedes=None,
-                     password=None, storage=None, conn=None):
+                     password=None, storage=None, conn=None, progress=None):
     """Validate a file in the incoming bucket, store it, and split it.
     Returns a dict describing what happened."""
+    if not isinstance(incoming_key, str) or not INCOMING_KEY_RE.match(incoming_key):
+        raise ValueError("not an incoming key issued by upload()")
     storage = storage or get_storage()
     conn = conn or db.connect()
     work = Path(tempfile.mkdtemp(prefix="ingest_"))
     try:
         local = str(work / "original.pdf")
         storage.get_file(settings.INCOMING_BUCKET, incoming_key, local)
+        try:
+            original_name = storage.get_metadata(settings.INCOMING_BUCKET, incoming_key).get(
+                "original-filename") or incoming_key
+        except Exception:
+            original_name = incoming_key
+        file_hash = sha256_file(local)
+
+        # Too many wrong passwords for this file: don't try another one yet
+        if password is not None:
+            until = db.password_blocked_until(conn, file_hash)
+            if until:
+                reason = f"too many wrong passwords; try again after {until[:16].replace('T', ' ')} UTC"
+                db.record_intake(conn, incoming_key, "too_many_attempts", reason, original_name)
+                return {"status": "too_many_attempts", "reason": reason}
 
         # Step 2: validate
+        (progress or _no_progress)("Checking the file", phase="check")
         result = validate(local, password=password, unlocked_out=str(work / "unlocked.pdf"))
 
         if result.status == "waiting_for_password":
             # Leave it in incoming; it is retried once a password is provided.
-            db.record_intake(conn, incoming_key, result.status, result.reason)
+            if password is not None:
+                attempts = db.password_failed(conn, file_hash, settings.MAX_PASSWORD_ATTEMPTS,
+                                              settings.PASSWORD_LOCKOUT_MIN)
+                left = max(settings.MAX_PASSWORD_ATTEMPTS - attempts, 0)
+                db.record_intake(conn, incoming_key, result.status, result.reason, original_name)
+                return {"status": result.status, "reason": result.reason, "attempts_left": left}
+            db.record_intake(conn, incoming_key, result.status, result.reason, original_name)
             return {"status": result.status, "reason": result.reason}
 
         if result.status == "rejected":
             storage.put_file(settings.QUARANTINE_BUCKET, incoming_key, local,
-                             metadata={"reason": result.reason})
+                             metadata={"reason": result.reason, "original-filename": original_name})
             storage.delete(settings.INCOMING_BUCKET, incoming_key)
-            db.record_intake(conn, incoming_key, "rejected", result.reason)
+            db.record_intake(conn, incoming_key, "rejected", result.reason, original_name)
             return {"status": "rejected", "reason": result.reason}
 
+        if password is not None:
+            db.password_succeeded(conn, file_hash)
+
         # Step 3: store the raw PDF (the unlocked copy, if it was locked)
-        locked_hash = sha256_file(local) if result.unlocked_path else None
+        locked_hash = file_hash if result.unlocked_path else None
         stored = result.unlocked_path or local
         doc_hash = sha256_file(stored)
 
@@ -75,27 +126,32 @@ def process_incoming(incoming_key, project=None, revision=None, supersedes=None,
             db.find_document(conn, locked_hash) if locked_hash else None)
         if existing:
             storage.delete(settings.INCOMING_BUCKET, incoming_key)
-            db.record_intake(conn, incoming_key, "duplicate", f"same as {existing['doc_hash']}")
+            db.record_intake(conn, incoming_key, "duplicate", f"same as {existing['doc_hash']}", original_name)
             if len(db.pages_done(conn, existing["doc_hash"])) < (existing["page_count"] or 0):
                 # an earlier split was interrupted: finish it now
-                split_document(existing["doc_hash"], storage=storage, conn=conn)
+                split_document(existing["doc_hash"], storage=storage, conn=conn, progress=progress)
             return {"status": "duplicate", "doc_hash": existing["doc_hash"]}
 
         raw_key = f"raw/{doc_hash}.pdf"
-        storage.put_file(settings.RAW_BUCKET, raw_key, stored,
-                         metadata={"original-filename": incoming_key})
+        # Safe to re-run: if an earlier run stored this exact file (the key is its SHA-256)
+        # but stopped before recording it, the stored copy is used as is. The raw bucket
+        # is write-once, so storing it again would fail.
+        if not storage.exists(settings.RAW_BUCKET, raw_key):
+            storage.put_file(settings.RAW_BUCKET, raw_key, stored,
+                             metadata={"original-filename": original_name})
         db.insert_document(
             conn, doc_hash=doc_hash, locked_hash=locked_hash,
-            original_filename=incoming_key, project=project, revision=revision,
+            original_filename=original_name, project=project, revision=revision,
             supersedes=supersedes, page_count=result.page_count,
             status=result.status, reason=result.reason, warnings=result.warnings)
         storage.delete(settings.INCOMING_BUCKET, incoming_key)
-        db.record_intake(conn, incoming_key, "stored", doc_hash)
+        db.record_intake(conn, incoming_key, "stored", doc_hash, original_name)
 
         # Step 4: split
-        split_document(doc_hash, storage=storage, conn=conn, local_pdf=stored)
+        ocr_errors = split_document(doc_hash, storage=storage, conn=conn, local_pdf=stored,
+                                    progress=progress) or []
         return {"status": result.status, "doc_hash": doc_hash,
-                "page_count": result.page_count, "warnings": result.warnings}
+                "page_count": result.page_count, "warnings": list(result.warnings or []) + ocr_errors}
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -163,7 +219,7 @@ def get_json(storage, bucket, key):
     return json.loads(data)
 
 
-def split_document(doc_hash, storage=None, conn=None, local_pdf=None):
+def split_document(doc_hash, storage=None, conn=None, local_pdf=None, progress=None):
     """Save per-page files for every page not already done."""
     storage = storage or get_storage()
     conn = conn or db.connect()
@@ -174,10 +230,13 @@ def split_document(doc_hash, storage=None, conn=None, local_pdf=None):
                                      os.path.join(work, "doc.pdf"))
     try:
         done = db.pages_done(conn, doc_hash)
+        ocr_errors = []
         doc = pymupdf.open(local_pdf)
+        progress = progress or _no_progress
         for page in doc:                           # one page at a time keeps memory low
             if page.number in done:
                 continue
+            progress("Splitting into pages", page.number + 1, doc.page_count, phase="split")
             prefix = f"pages/{doc_hash}/{page.number:04d}"
             m = page.rotation_matrix
             words = [[*_to_list(pymupdf.Rect(w[:4]), m), w[4]] for w in page.get_text("words")]
@@ -202,10 +261,15 @@ def split_document(doc_hash, storage=None, conn=None, local_pdf=None):
             put_json(storage, settings.PAGES_BUCKET, f"{prefix}/lines.json", lines)
             storage.put_bytes(settings.PAGES_BUCKET, f"{prefix}/meta.json",
                               json.dumps(meta).encode())
-            _title_ocr(page, meta, doc_hash, storage)
+            err = _title_ocr(page, meta, doc_hash, storage)
+            if err:
+                ocr_errors.append(f"page {page.number + 1}: OCR of the title block failed ({err})")
             db.upsert_page(conn, doc_hash=doc_hash, status="split",
                            **{k: v for k, v in meta.items() if k != "n_lines"})
+        if ocr_errors:
+            db.add_document_warnings(conn, doc_hash, ocr_errors)
         db.set_document_status(conn, doc_hash, "split")
+        return ocr_errors
     finally:
         if work:
             shutil.rmtree(work, ignore_errors=True)
@@ -213,7 +277,8 @@ def split_document(doc_hash, storage=None, conn=None, local_pdf=None):
 
 def _title_ocr(page, meta, doc_hash, storage):
     """Pages with no real text (scans, text drawn as shapes): read the title block edge
-    with OCR so the sheet number and title can be found. Never stops the split."""
+    with OCR so the sheet number and title can be found. Never stops the split: a failure
+    is logged, saved next to the page (so standardizing reports it) and returned."""
     try:
         from . import ocr
         if not ocr.needs_title_ocr(meta):
@@ -224,8 +289,16 @@ def _title_ocr(page, meta, doc_hash, storage):
             words += w
             lines += l
         ocr.save(storage, doc_hash, page.number, words, lines, "title")
-    except Exception:
-        pass
+    except Exception as e:
+        msg = f"{type(e).__name__}: {e}"
+        log.warning("title OCR failed on %s page %d: %s", doc_hash[:12], page.number + 1, msg)
+        try:
+            put_json(storage, settings.PAGES_BUCKET, f"pages/{doc_hash}/{page.number:04d}/ocr_error.json",
+                     {"scope": "title", "error": msg})
+        except Exception:
+            log.exception("couldn't save the OCR error")
+        return msg
+    return None
 
 
 # ---------------------------------------------------------------- linework, on demand

@@ -93,10 +93,103 @@ saved, split, standardized, and stored, and the result shows below:
 - **Already uploaded**: a duplicate; nothing new saved
 - **Not saved**: rejected (with the reason) and moved to quarantine
 - **Password protected**: a password box appears; enter it and press
-  **Unlock** (the password is never stored)
+  **Unlock** (the password is never stored). Only the browser that uploaded
+  the file can unlock it, and after 5 wrong passwords that file is locked
+  for 15 minutes (`MAX_PASSWORD_ATTEMPTS`, `PASSWORD_LOCKOUT_MIN`)
 
 Project and revision are optional, under "Project and revision".
 The page works the same with local folders or OCI buckets (`STORAGE=oci`).
+
+## Editing the website live (dev mode)
+
+    python -m pipeline.web --dev
+
+Open the project in VS Code and edit `pipeline/ui.py` (styles and the page frame),
+`pipeline/web.py` (each page's HTML) or `pipeline/editor_page.py` (the editor). Each time you
+save, the app restarts by itself and any open page reloads within a second or two. A set
+being read when you save is interrupted, so leave dev mode off while reading big sets.
+
+## Layout
+
+Your sets are listed on the left (search them with *Find a set*); **Read a new set** and the
+drop area on the home page upload more. While a set is being read (uploading it, or pressing
+*Save and re-read floor plans*), a tray in the bottom-right corner shows how far it has got,
+and the set's page refreshes when it's done. *Light mode* / *Dark mode* is at the bottom left.
+
+## The results page
+
+Each set's page shows every floor **drawn as it was read** (walls red, doors blue,
+windows green, rooms yellow, over the sheet it came from) beside a title block
+with its sheet, scale and where the scale came from, heights and counts. Below
+that: what needs review (pages that may be missed floor plans, problems in the
+standard file, and low-confidence elements summed up per floor), every page with
+its floor-plan tick box, and the cost estimate as tables. The drawings are made
+on first view and cached per version of the standard file.
+
+## Live drawings
+
+Each floor on a set's page is drawn in your browser from the saved standard file, over a
+picture of its sheet, so it always shows the floor as it is now, corrections included.
+Hover anything to see what it is (a room's name and area, a door's size); click it to open
+the editor on it. The switches above the drawing show or hide walls, doors, windows, rooms
+and the rings around items to check. Zoom with the buttons or Ctrl + scroll, and drag to move
+around when zoomed in.
+
+## Deleting a set
+
+Each set's page has a **Delete** button. It asks for the delete password; the first time,
+when none is set yet, you choose it there (twice, at least 8 characters). Change it with
+
+    python -m pipeline.cli set-delete-password
+
+(or set `FLOORPLAN_DELETE_PASSWORD` instead of storing one). The password is stored only as a
+salted hash; 5 wrong tries lock deleting for 15 minutes. Deleting removes the set's database
+rows, page images, standard file, review, estimate, drawings and corrections. The original
+PDF stays in the raw bucket because of its retention rule, but the app no longer shows it, and
+uploading the same PDF again reads it as new. From the command line:
+`python -m pipeline.cli delete <doc_hash>`.
+
+## Correcting a floor by hand
+
+Every floor on the results page has a **Correct this floor** button. The edit page
+draws the floor over its sheet; scroll to zoom, drag the sheet to pan.
+
+| Key | Tool | How |
+|---|---|---|
+| V | Select | Click a wall, door, window or room. Drag a wall's end to move it (walls meeting there move with it); drag a door or window to slide it along its wall. Delete removes. |
+| W | Wall | Click the start, then the end; it keeps going from there. Ends snap to other walls and lines stay square (hold Shift for an angle). Esc stops. |
+| D / N | Door / Window | Click on a wall. Size it on the right. |
+| R | Room | Click each corner, then the first corner again (or Enter). Name it on the right. |
+
+**Checking what the reader wasn't sure about.** The Review section lists each item in plain
+words (what it is, where, and why it was flagged), with a **Show** button that opens the
+editor zoomed to it. **Check Level 1 one by one** opens the editor's *To check* panel:
+**]** next, **[** previous, **Y** marks an item fine as read. Fixing or deleting an item also
+checks it off. Items marked fine are kept when you save.
+
+Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+S saves. **Save corrections** writes the
+corrected floor into the standard file (the cost estimate then needs running again).
+Corrections are kept per floor and replace the reading every time the set is read
+again, until you press **Discard my corrections**. Anything you drew or changed is
+marked `"by": "user"` in its source.
+
+Corrections are also **test data**: each reading is compared with your corrected floor
+(walls, doors, windows, rooms, room names) and the score shows in the notes and in the
+harness column "Matches corrections %". The harness copies corrections from the app's
+storage for the same PDF, so correcting a bench set in the app makes it a scored test.
+
+## Partial plans and schedule heights
+
+- **Partial plans** ("PARTIAL FIRST FLOOR PLAN - AREA A") are read and stitched into one
+  floor: each is slid over the overall plan until its walls land on the overall plan's
+  walls, overlaps are kept once, and the overall plan fills areas no partial shows.
+  Without an overall plan, pieces are placed on each other where they overlap (stricter;
+  a piece that can't be placed for sure is left out and noted). On Holabird all six
+  partials line up with 89-97% of their walls; doors went from 169 to 212.
+- **Door and window heights** come from the set's door and window schedules: rows are
+  read by their WIDTH and HEIGHT columns, and each opening takes the commonest height
+  of the rows of its width (`height_source: "door schedule"`). Openings with no row
+  of their width keep the default (2.1 m doors, 1.2 m windows).
 
 ## When a file needs review
 
@@ -129,8 +222,11 @@ python -m pipeline.cli standardize <doc_hash>
 # Cost estimate from a stored PDF's standard file (optional)
 python -m pipeline.cli estimate-doc <doc_hash>
 
-# Password-protected PDF (the password is never stored)
-python -m pipeline.cli ingest locked.pdf --password secret
+# Password-protected PDF (the password is never stored): prompt without echo,
+# or set it in the environment. There is no --password option, because a
+# password on the command line shows up in `ps` and shell history.
+python -m pipeline.cli ingest locked.pdf --ask-password
+FLOORPLAN_PDF_PASSWORD=... python -m pipeline.cli ingest locked.pdf
 
 # See documents and what happened to every upload
 python -m pipeline.cli status
@@ -178,6 +274,88 @@ the locked raw bucket, the estimator's math (areas, openings, waste,
 repeated floors, defaults, totals, revision comparison), page
 classification, and extraction accuracy against a drawing with known
 dimensions (wall lengths and thicknesses, door widths, room areas).
+
+## How the scale is decided
+
+Each floor records how its scale was decided, in the standard file
+(`floor.scale`): the printed label, the **dimension check** (printed dimensions
+measured against their dimension lines; these decide when enough agree), the
+**door swings**, a scale typed on the review page (`user`), or one borrowed from
+the set's other floor plans. Candidates are the stated scale, half and double it,
+and every other scale printed on the sheet. Door swings that have a drawn leaf
+are found in page units and counted where they land on standard door widths at
+each candidate; a clear winner decides when the dimensions can't (votes are kept
+in `floor.scale.door_votes`). This fixes drawings read at the wrong one of a
+sheet's two scales in either direction (see `tools/scale_study/`). This happens before walls and
+openings are measured, so they're always measured at the final scale.
+
+## Walls drawn as solid fills
+
+Many CAD exports draw walls as solid grey or black fills rather than (or as well
+as) outlines. Dark, wall-shaped fills (nearly rectangular, short side a wall
+thickness, long side at least 3x that) become walls along their long axis;
+duplicates of outlined walls are joined. Fills are read in paint order: a white
+shape painted over a grey wall cuts it, and the cut is an opening there (CAD
+programs often fill a whole wall, then paint each window white on top). A cut
+along a wall that is also drawn with heavy outlines isn't an opening: new
+partitions are often drawn white over the grey existing building.
+
+## Windows from window tags
+
+Plans tag each window or storefront with its type (W3, SF12, CW1). The pipeline
+learns which tag prefixes are windows in each set (`window_tag_prefixes` in
+`config/drawing_words.json`, confirmed by appearing on the set's window,
+storefront or curtain wall sheet, which keeps grid and view labels out), then for
+each tag:
+
+- follows its leader line, if it has one, to the wall it points at
+- finds the window along that wall's line: the break in the heavy wall lines
+  (a window inside a wall), or the gap between two wall ends that glazing lines
+  fill (a storefront; it becomes its own `GLAZED` wall so rooms close there)
+- measures its width, and gives a window measured far from the rest of its type
+  the type's usual width, flagged
+- tags marked ABOVE are high windows over a solid wall (sill above door height)
+
+Tagged windows replace windows guessed from wall gaps at the same place, and keep
+their code as `type_code`. Windows are priced by glass area. Sets whose plans
+carry no window tags (Holabird's overall plans, set.pdf) still use the gap guess.
+
+## Element ids
+
+Ids are stable: a short hash of the sheet number, the element type and its
+geometry (`w-3f9a1c0b2e`), so the same wall keeps its id between runs and
+revisions, and comparisons can match elements.
+
+## Drawing words (`config/drawing_words.json`)
+
+Words that decide what a sheet is (`PLAN`, `ELEVATION`...), which plans aren't
+floor plans (`REFLECTED`, `DEMOLITION`...), engineering sheet prefixes, and how
+levels are written. Add a firm's own conventions here without changing code.
+
+## Security of the upload path
+
+The upload page is meant for one person on their own machine, but it is
+written so it can't be turned against that machine:
+
+- **Uploads are keyed by an id the pipeline generates** (`<32 hex>.pdf`),
+  never by file name. The original name is kept as metadata. Two files called
+  `set.pdf` can't overwrite each other.
+- **Storage refuses keys that could leave their bucket** (`..`, absolute paths,
+  empty segments, backslashes), in both the local and OCI classes.
+- **Unlocking takes an upload id, not a key or path.** The id must match the
+  generated pattern and must have been issued to the same browser session.
+- **Every POST needs the session's CSRF token** and a same-site origin, so a
+  page on another website can't drive the app through your browser. The
+  session cookie is `SameSite=Strict`.
+- **Wrong passwords are limited per file** (counted by the file's SHA-256, so
+  uploading it again doesn't reset the count).
+
+Set `FLOORPLAN_SECRET_KEY` to keep browser sessions across restarts;
+otherwise a new key is made at each start, and a file still waiting for its
+password has to be uploaded again.
+
+It still has **no sign-in**. Before it runs on a shared server it needs real
+user accounts, uploads scoped per customer, and HTTPS. See `CHANGES.md`.
 
 ## Storage: local or OCI
 

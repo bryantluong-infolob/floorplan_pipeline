@@ -44,6 +44,23 @@ def sha256(path):
     return h.hexdigest()
 
 
+def copy_corrections(doc_hash, storage, app_root=None):
+    """Floors corrected in the app (its storage, data/buckets by default) become test data
+    here: the same PDF has the same hash, so its corrections are copied over."""
+    from . import settings
+    root = Path(app_root or settings.LOCAL_STORAGE_ROOT)
+    if not root.is_absolute():
+        root = ROOT / root
+    if not root.exists() or root.resolve() == Path(storage.root).resolve():
+        return 0
+    app = LocalStorage(str(root))
+    n = 0
+    for key in app.list("floorplans-output", f"corrections/{doc_hash}/"):
+        storage.put_bytes("floorplans-output", key, app.get_bytes("floorplans-output", key))
+        n += 1
+    return n
+
+
 def measure(pdf, storage, conn, expected, run_dir):
     m = {"file": pdf.name}
     t0 = time.time()
@@ -58,6 +75,7 @@ def measure(pdf, storage, conn, expected, run_dir):
     m["ingest_s"] = round(time.time() - t0, 1)
     m["pages"] = db.find_document(conn, doc_hash)["page_count"]
 
+    m["corrections_copied"] = copy_corrections(doc_hash, storage)
     t1 = time.time()
     result = standardize(doc_hash, storage=storage, conn=conn)
     m["standardize_s"] = round(time.time() - t1, 1)
@@ -71,6 +89,13 @@ def measure(pdf, storage, conn, expected, run_dir):
         building = json.loads(storage.get_bytes("floorplans-output", f"standard/{doc_hash}.json"))
     except Exception:
         building = {"floors": []}
+    # Floors you corrected are measured as read (the corrections are what they're scored against)
+    try:
+        building = json.loads(storage.get_bytes("floorplans-output", f"standard/{doc_hash}.as_read.json"))
+    except Exception:
+        pass
+    scores = review.get("correction_scores") or {}
+    m["corrections_pct"] = round(100 * sum(s["overall"] for s in scores.values()) / len(scores)) if scores else None
     floors = building["floors"]
     by_level = {f["level"]: f for f in floors}
     real = [by_level.get(f.get("same_as"), f) for f in floors]
@@ -79,6 +104,7 @@ def measure(pdf, storage, conn, expected, run_dir):
     m["walls"] = sum(len(f["walls"]) for f in real)
     m["doors"] = sum(o["type"] == "door" for f in real for o in f["openings"])
     m["windows"] = sum(o["type"] == "window" for f in real for o in f["openings"])
+    m["tagged_windows"] = sum(o["type"] == "window" and bool(o.get("type_code")) for f in real for o in f["openings"])
     rooms = [r for f in real for r in f["rooms"]]
     m["rooms"] = len(rooms)
     m["named_rooms"] = sum(r["name"] != "Unnamed room" for r in rooms)
@@ -119,10 +145,12 @@ def _area(pts):
 
 
 COLUMNS = [("file", "File"), ("pages", "Pages"), ("plans_found", "Plans"), ("levels_ok", "Levels OK"),
-           ("floors", "Floors"), ("walls", "Walls"), ("doors", "Doors"), ("windows", "Windows"),
+           ("floors", "Floors"), ("walls", "Walls"), ("doors", "Doors"), ("windows", "Windows"), ("tagged_windows", "Tagged"),
            ("rooms", "Rooms"), ("named_rooms", "Named"), ("tag_match_pct", "Tag match %"),
-           ("door_width_m", "Door m"), ("review_items", "Review"), ("standardize_s", "Seconds")]
-HIGHER_IS_BETTER = {"floors", "walls", "doors", "windows", "rooms", "named_rooms", "tag_match_pct"}
+           ("door_width_m", "Door m"), ("corrections_pct", "Matches corrections %"), ("review_items", "Review"),
+           ("standardize_s", "Seconds")]
+HIGHER_IS_BETTER = {"floors", "walls", "doors", "windows", "tagged_windows", "rooms", "named_rooms", "tag_match_pct",
+                    "corrections_pct"}
 
 
 def fmt(v):
@@ -168,6 +196,8 @@ def write_reports(results, prev, run_dir, started):
             continue
         lines.append("| " + " | ".join(fmt(m.get(k)) + delta(k, m.get(k), before.get(k)) for k, _ in COLUMNS) + " |")
     lines += ["", "Tag match % = rooms whose drawn outline is within 10% of the area printed on their tag.",
+              "Matches corrections % = how closely the reading agrees with floors you corrected on the edit page "
+              "(walls, doors, windows, rooms and room names; - = no corrections).",
               "Door m = median width of doors with a swing arc (real doors are about 0.8-1.0 m).",
               "▲ better than the last run, ▼ worse."]
     for m in results:

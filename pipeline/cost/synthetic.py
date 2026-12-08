@@ -34,6 +34,7 @@ RANGES = {
     "door_d1": (400, 900),              # each: door, frame and hardware
     "door_d2": (900, 1800),             # each: exterior door, frame and hardware
     "window_wn1": (450, 900),           # each 1200 x 1200 mm
+    "window_glazing": (300, 650),       # m2 of window or storefront, frame and glass
     "vct": (15, 30),                    # m2
     "entry_mat": (150, 300),            # m2
     "vinyl_wallcovering": (20, 45),     # m2

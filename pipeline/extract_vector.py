@@ -13,6 +13,7 @@ windows and rooms in meters, in the standard floor plan format.
 First version: works on clean CAD exports that draw walls as double
 lines. Filled (solid) walls and single-line walls aren't handled yet.
 """
+import hashlib
 import math
 import re
 from collections import defaultdict
@@ -26,6 +27,8 @@ M_PER_INCH = 0.0254
 WALL_T_RANGE_M = (0.05, 0.65)        # believable wall thickness
 OPENING_RANGE_M = (0.5, 2.6)         # gap between wall pieces that counts as a door/window
 DOOR_H, WINDOW_H, WINDOW_SILL = 2.1, 1.2, 0.9
+ABOVE_SILL = 2.1        # windows marked ABOVE (borrowed lites, clerestories): sill at door-head height
+STOREFRONT_H = 2.4      # storefront glass filling a gap between walls, from the floor
 DIM_RE = re.compile(r"^\d+'\s*-?\s*\d*\"?$|^\d+(\.\d+)?$|^\d+\"$")
 
 
@@ -62,12 +65,15 @@ def at(origin, u, s, n=0.0):
 
 
 # ---------------------------------------------------------------- 1. segments
-def collect(drawings, page_w, page_h, exclude_box, chains=None):
+def collect(drawings, page_w, page_h, exclude_box, chains=None, fills=None):
     """chains (optional list) receives paths made of 4+ connected straight pieces:
-    arcs drawn as polylines (door swings often are)."""
+    arcs drawn as polylines (door swings often are). fills (optional list) receives the
+    shapes of dark, fill-only paths (walls drawn as solid poche, columns, shading)."""
     segs, curves, thin = [], [], []
     if chains is None:
         chains = []
+    if fills is None:
+        fills = []
 
     def keep(p, q):
         x0, x1 = sorted((p[0], q[0]))
@@ -80,8 +86,12 @@ def collect(drawings, page_w, page_h, exclude_box, chains=None):
             return False                       # sheet border
         return length > 1.0
 
-    for d in drawings:
-        if d.get("color") is None:             # fill only (no stroke): not handled yet
+    for order, d in enumerate(drawings):
+        if d.get("color") is None:             # fill only (no stroke): kept with their paint order
+            f = d.get("fill")
+            if f is not None:
+                dark = sum(f) / len(f) <= 0.9
+                fills.extend((g, dark, order) for g in _fill_shapes(d))
             continue
         width = d.get("width") or 0.0
         ls = [it for it in d["items"] if it[0] == "l"]
@@ -143,6 +153,216 @@ def heavy_lines(segs):
     walls = [s for s in segs if s.width >= 0.75 * heavy]
     others = [s for s in segs if s.width < 0.75 * heavy]
     return walls, others, heavy
+
+
+def _fill_shapes(d):
+    """Polygons of a filled path: its rectangles, and a closed outline of straight pieces."""
+    out, pts = [], []
+    for it in d["items"]:
+        if it[0] == "re":
+            x0, y0, x1, y1 = it[1]
+            out.append(Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]))
+        elif it[0] == "qu":
+            ul, ur, ll, lr = it[1]
+            out.append(Polygon([ul, ur, lr, ll]))
+        elif it[0] == "l":
+            if not pts:
+                pts.append(tuple(it[1]))
+            pts.append(tuple(it[2]))
+    if len(pts) >= 4:
+        out.append(Polygon(pts).buffer(0))
+    return [g for g in out if not g.is_empty and g.area > 0]
+
+
+def _wall_axis(g, t_min, t_max, min_len):
+    """(p, q, thickness) if a polygon is wall-shaped: nearly a rectangle, its short side a
+    wall thickness, its long side at least 3x that and min_len. Else None."""
+    r = g.minimum_rotated_rectangle
+    if r.geom_type != "Polygon" or r.area == 0 or g.area / r.area < 0.8:
+        return None
+    c = list(r.exterior.coords)[:4]
+    a, b = math.dist(c[0], c[1]), math.dist(c[1], c[2])
+    t, L = min(a, b), max(a, b)
+    if not (t_min <= t <= t_max and L >= 3 * t and L >= min_len):
+        return None
+    if a >= b:          # long sides c0-c1 and c2-c3: centreline joins the short sides' middles
+        p = ((c[0][0] + c[3][0]) / 2, (c[0][1] + c[3][1]) / 2)
+        q = ((c[1][0] + c[2][0]) / 2, (c[1][1] + c[2][1]) / 2)
+    else:
+        p = ((c[0][0] + c[1][0]) / 2, (c[0][1] + c[1][1]) / 2)
+        q = ((c[3][0] + c[2][0]) / 2, (c[3][1] + c[2][1]) / 2)
+    return p, q, t
+
+
+def _chromatic(c):
+    """A real colour (brown, red, blue), not black, white or grey: those are what every
+    drawing uses, so they say nothing about what a line is."""
+    return c is not None and len(c) == 3 and max(c) - min(c) >= 0.15
+
+
+def wall_colour(drawings, t_min, t_max):
+    """Some plans draw their walls in a colour of their own (brown, say) and everything else
+    (fixtures, furniture, dimensions, note tags) in black. Returns, for the colour whose shapes
+    look most like walls: (its name, how long its wall-shaped pieces are in total, the area
+    its shapes cover), or None when no colour draws walls."""
+    groups = {}
+    for d in drawings:
+        for key in ("fill", "color"):
+            c = d.get(key)
+            if not _chromatic(c):
+                continue
+            g = groups.setdefault(tuple(round(v * 20) / 20 for v in c), {"fills": [], "lines": [], "segs": []})
+            if key == "fill":
+                g["fills"] += _fill_shapes(d)
+            else:
+                for it in d["items"]:
+                    if it[0] == "l" and math.dist(it[1], it[2]) > 1.0:
+                        g["lines"].append(LineString([tuple(it[1]), tuple(it[2])]))
+                        g["segs"].append(Seg(tuple(it[1]), tuple(it[2]), d.get("width") or 0.0, len(g["segs"])))
+    best = None
+    for col, g in groups.items():
+        length = 0.0
+        for shape in g["fills"]:
+            ax = _wall_axis(shape, t_min, t_max, 3 * t_min)
+            if ax:
+                length += math.dist(ax[0], ax[1])
+        length += sum(math.dist(w["p"], w["q"]) for w in pair_walls(g["segs"], t_min, t_max))
+        if length and (best is None or length > best[1]):
+            best = (col, length, g)
+    if best is None:
+        return None
+    col, length, g = best
+    area = unary_union([s.buffer(t_max * 0.25) for s in g["fills"]] +
+                       [ln.buffer(t_max * 0.5) for ln in g["lines"]]).buffer(t_max * 0.25)
+    name = "#" + "".join(f"{round(v * 255):02x}" for v in col)
+    return name, length, area
+
+
+def on_colour(w, area, share=0.5):
+    """True if at least `share` of a wall's centreline lies on the wall colour's shapes."""
+    line = LineString([tuple(w["p"]), tuple(w["q"])])
+    return line.length > 0 and line.intersection(area).length >= share * line.length
+
+
+LABEL_WINDOW_NOTE = "their width (0.9 m) and height (0.6 m) are defaults: check them against the window types"
+WIDE_OPENING_M = 7.0      # widest opening read between two wall ends (overhead doors, storefronts)
+
+
+def bridged_wide_gaps(walls, thin, k):
+    """Gaps wider than a usual door (2.6 m up to 7 m) between two wall ends on one line, with
+    at least two thin lines running across the whole gap: an overhead door or a run of glass,
+    drawn between the walls. Returns [{"a", "b", "t"}]."""
+    out = []
+    lo, hi = OPENING_RANGE_M[1] / k, WIDE_OPENING_M / k
+    ends = []
+    for i, w in enumerate(walls):
+        L = math.dist(w["p"], w["q"])
+        if L <= 0:
+            continue
+        ang = math.atan2(w["q"][1] - w["p"][1], w["q"][0] - w["p"][0]) % math.pi
+        ends.append((i, w, ang))
+    for i, wa, ang_a in ends:
+        u = (math.cos(ang_a), math.sin(ang_a))
+        for end_a in (wa["p"], wa["q"]):
+            best = None
+            for j, wb, ang_b in ends:
+                if j == i or angle_diff(ang_a, ang_b) > math.radians(2):
+                    continue
+                for end_b in (wb["p"], wb["q"]):
+                    gap = math.dist(end_a, end_b)
+                    if not lo < gap <= hi or abs(perp(end_b, end_a, u)) > max(wa["t"], wb["t"]):
+                        continue
+                    # the gap must lie beyond both walls (end to end), not along one of them
+                    far_a = wa["q"] if end_a is wa["p"] else wa["p"]
+                    far_b = wb["q"] if end_b is wb["p"] else wb["p"]
+                    if math.dist(far_a, end_b) <= gap or math.dist(far_b, end_a) <= gap:
+                        continue
+                    if best is None or gap < best[0]:
+                        best = (gap, end_b, max(wa["t"], wb["t"]))
+            if best is None:
+                continue
+            gap, end_b, tw = best
+            g = {"a": tuple(end_a), "b": tuple(end_b), "t": tw}
+            if any(math.dist(g["a"], o["b"]) < 1e-6 and math.dist(g["b"], o["a"]) < 1e-6 for o in out):
+                continue                                   # found from the other end already
+            # nothing else may stand in the gap (another wall end along the line)
+            gu = ((g["b"][0] - g["a"][0]) / gap, (g["b"][1] - g["a"][1]) / gap)
+            if any(0.05 * gap < project(e, g["a"], gu) < 0.95 * gap and abs(perp(e, g["a"], gu)) < tw
+                   for _, w, _ in ends for e in (w["p"], w["q"]) if e is not end_a and e is not end_b):
+                continue
+            # thin lines across it: group by their offset from the gap's line; two tracks must
+            # each cover 70% of the gap
+            tracks = defaultdict(list)
+            for s in thin:
+                if angle_diff(s.angle % math.pi, math.atan2(gu[1], gu[0]) % math.pi) > math.radians(2):
+                    continue
+                off = perp(((s.p[0] + s.q[0]) / 2, (s.p[1] + s.q[1]) / 2), g["a"], gu)
+                if abs(off) > 0.75 * tw:
+                    continue
+                s0, s1 = sorted((project(s.p, g["a"], gu), project(s.q, g["a"], gu)))
+                s0, s1 = max(s0, 0.0), min(s1, gap)
+                if s1 > s0:
+                    tracks[round(off / max(0.1 * tw, 1e-6))].append((s0, s1))
+            full = whole_face = 0
+            for key, spans in tracks.items():
+                spans.sort()
+                cov, end = 0.0, 0.0
+                for s0, s1 in spans:
+                    s0 = max(s0, end)
+                    if s1 > s0:
+                        cov += s1 - s0
+                        end = s1
+                full += cov >= 0.7 * gap
+                # one line carrying a wall face right across, end to end (an overhead door's
+                # panel is often drawn so)
+                off = abs(key) * max(0.1 * tw, 1e-6)
+                whole_face += cov >= 0.95 * gap and 0.3 * tw <= off <= 0.7 * tw
+            if full >= 2 or whole_face:
+                out.append(g)
+    return out
+
+
+def walls_from_fills(fills, t_min, t_max, min_len):
+    """Walls drawn as solid fill. fills: (polygon, dark, paint order).
+
+    CAD programs often fill a whole wall and then paint each window or door opening white on
+    top, so light fills painted after a dark one cut it: each dark shape keeps only what's
+    still visible, and every cut across a wall-shaped fill is returned as an opening there.
+    Visible pieces that are wall-shaped become walls along their long axis; columns, symbols
+    and shaded areas fail the shape test. Returns (walls, openings); an opening is
+    {"a", "b", "t"} on the wall's centreline, like a gap between wall pieces."""
+    from shapely.strtree import STRtree
+    light = [(g, o) for g, dark, o in fills if not dark]
+    tree = STRtree([g for g, _ in light]) if light else None
+    walls, openings = [], []
+    for g, dark, order in fills:
+        if not dark:
+            continue
+        whole_axis = _wall_axis(g, t_min, t_max, min_len)
+        over = [light[i][0] for i in tree.query(g) if light[i][1] > order] if tree is not None else []
+        visible = g.difference(unary_union(over)) if over else g
+        for piece in getattr(visible, "geoms", [visible]):
+            if piece.geom_type != "Polygon" or piece.area == 0:
+                continue
+            ax = _wall_axis(piece, t_min, t_max, min_len)
+            if ax:
+                walls.append({"p": ax[0], "q": ax[1], "t": ax[2], "faces": [], "filled": True})
+        if whole_axis and over:
+            p, q, t = whole_axis
+            L = math.dist(p, q)
+            u = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+            cut = g.intersection(unary_union(over))
+            for c in getattr(cut, "geoms", [cut]):
+                if c.geom_type != "Polygon" or c.area == 0:
+                    continue
+                xs = [((x - p[0]) * u[0] + (y - p[1]) * u[1]) for x, y in c.exterior.coords]
+                s0, s1 = max(min(xs), 0), min(max(xs), L)
+                span = s1 - s0
+                # a real opening runs right across the wall (not a small mask inside it)
+                if span >= 0.3 * t and c.area >= 0.8 * span * t:
+                    openings.append({"a": (p[0] + u[0] * s0, p[1] + u[1] * s0),
+                                     "b": (p[0] + u[0] * s1, p[1] + u[1] * s1), "t": t, "cut": True})
+    return walls, openings
 
 
 # ---------------------------------------------------------------- 2. pairing
@@ -634,6 +854,138 @@ def dimension_scale_check(words, segs, k, lines=None):
     return statistics.median(close), len(close)
 
 
+# ---------------------------------------------------------------- 4c. deciding the scale
+STANDARD_LEAVES_M = [0.61, 0.71, 0.76, 0.81, 0.86, 0.91, 0.97, 1.02, 1.07, 1.22,      # 2'-0" .. 4'-0"
+                     0.70, 0.80, 0.90, 1.00]                                            # metric leaves
+
+
+def leafed_swing_radii(curves, chains, thin, segs):
+    """Radii (in page points) of door swings that have a door leaf drawn from the hinge.
+    Searched in page units at three scales, so the stated scale can't decide which arcs are
+    looked at; the leaf (a line from the hinge, 0.85-1.1x the radius) keeps out tag symbols,
+    leader curves and hatch corners, which are arcs too."""
+    found = []
+    for n in (16, 48, 128):
+        kk = n * M_PER_INCH / 72
+        short = [(s.p, s.q) for s in thin if 0.01 <= s.length * kk < 0.35]
+        for sw in find_door_swings(curves, kk, chains, short, min_r=0.25):
+            if not any(math.dist(sw["hinge"], o["hinge"]) < 1 and abs(sw["radius"] - o["radius"]) < 1 for o in found):
+                found.append(sw)
+    grid = defaultdict(list)
+    for s in segs:
+        for pt in (s.p, s.q):
+            grid[(int(pt[0] // 20), int(pt[1] // 20))].append(s)
+    radii = []
+    for sw in found:
+        h, r = sw["hinge"], sw["radius"]
+        near = [s for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                for s in grid.get((int(h[0] // 20) + dx, int(h[1] // 20) + dy), ())]
+        if any(min(math.dist(s.p, h), math.dist(s.q, h)) <= 0.08 * r and 0.85 * r <= s.length <= 1.1 * r
+               for s in near):
+            radii.append(r)
+    return radii
+
+
+def door_scale_votes(radii_pt, candidates):
+    """For each candidate scale (real size = drawn x n), how many leafed swings land within
+    3 cm of a standard door width. Returns (winner or None, {n: votes})."""
+    votes = {}
+    for n in candidates:
+        kk = n * M_PER_INCH / 72
+        votes[n] = sum(any(abs(r * kk - s) <= 0.03 for s in STANDARD_LEAVES_M) for r in radii_pt)
+    ranked = sorted(votes.items(), key=lambda x: -x[1])
+    best = ranked[0] if ranked else (None, 0)
+    second = ranked[1][1] if len(ranked) > 1 else 0
+    # a clear winner: 3+ doors and 1.5x the runner-up, or (small drawings) 2 doors and no rival
+    winner = best[0] if (best[1] >= 3 and best[1] >= 1.5 * max(second, 1)) or (best[1] >= 2 and second == 0) \
+        else None
+    return winner, votes
+
+
+def decide_scale(scale_n, words, lines, segs, curves, chains, thin, notes, scale_from=None, sheet_scales=()):
+    """The drawing's scale, from the strongest evidence available, before anything is
+    measured. Returns (metres per PDF point, record for the standard file).
+
+    Candidates: the stated scale, half and double it (half-size prints, a drawing given the
+    wrong one of a sheet's two scales), and every other scale printed on the sheet.
+      1. dimension check: printed dimensions measured against their dimension lines, at the
+         stated scale and then at each candidate. When enough agree, they decide.
+      2. door swings: leafed swings scored against standard door widths at each candidate;
+         the clear winner decides when the dimensions can't.
+      3. otherwise the scale label as printed.
+    Doors and dimensions check each other: when both answer and disagree, it's noted.
+    A scale typed by a reviewer (scale_from="user") is kept; the checks only add notes.
+    """
+    M = M_PER_INCH / 72
+    k_stated = scale_n * M
+    source = {"user": "user", "other plans": "other plans"}.get(scale_from, "scale label")
+    evidence = {"user": "entered on the review page",
+                "other plans": "no label; taken from the set's other floor plans"}.get(scale_from,
+                                                                                   "as printed on the drawing")
+    candidates = sorted({scale_n, scale_n / 2, scale_n * 2} | {s for s in sheet_scales if s and 4 <= s <= 400})
+
+    # 1. dimensions: at the stated scale, then (if they can't decide there) at each candidate
+    dim_n, n_dims = None, 0
+    # a measurement within 4% of a candidate confirms that candidate exactly (dimension
+    # strings are rounded to the inch, so their ratio is a little noisy)
+    factor, n_dims = dimension_scale_check(words, segs, k_stated, lines)
+    if factor:
+        dim_n = scale_n if abs(factor - 1) <= 0.04 else scale_n * factor
+    else:
+        for c in candidates:
+            if c == scale_n:
+                continue
+            f, nd = dimension_scale_check(words, segs, c * M, lines)
+            if f and abs(f - 1) <= 0.04:
+                dim_n, n_dims = c, nd
+                break
+
+    # 2. door swings with a leaf, voting for a candidate
+    radii = leafed_swing_radii(curves, chains, thin, segs)
+    door_n, votes = door_scale_votes(radii, candidates)
+
+    def label(n):
+        return f"1:{n:g}"
+
+    if scale_from == "user":
+        for what, n in (("printed dimensions", dim_n), ("door swings", door_n)):
+            if n and abs(n / scale_n - 1) > 0.04:
+                notes.append(f"{what} suggest {label(n)}, not the entered scale; the entered scale was kept")
+        n_final = scale_n
+    elif dim_n:
+        n_final = dim_n
+        source = "dimension check"
+        if abs(dim_n / scale_n - 1) > 0.04:
+            evidence = f"{n_dims} printed dimensions agree on {label(dim_n)} (label says {label(scale_n)})"
+            notes.append(f"{n_dims} printed dimensions measure the drawing at {label(dim_n)}, not the stated "
+                         f"{label(scale_n)}, so the scale was corrected")
+        else:
+            evidence = f"label confirmed by {n_dims} printed dimensions"
+            notes.append(f"scale confirmed by {n_dims} printed dimensions")
+        if door_n and abs(door_n / dim_n - 1) > 0.04:
+            notes.append(f"door swings point to {label(door_n)} ({votes[door_n]} doors) but the printed dimensions "
+                         f"to {label(dim_n)}; the dimensions were used. Check this drawing's scale")
+    elif door_n:
+        n_final = door_n
+        if abs(door_n / scale_n - 1) > 0.04:
+            source = "door swings"
+            evidence = (f"{votes[door_n]} door swings land on standard door widths at {label(door_n)}, "
+                        f"{votes.get(scale_n, 0)} at the stated {label(scale_n)}")
+            notes.append(f"door swings measure the drawing at {label(door_n)}, not the stated {label(scale_n)}"
+                         f" ({votes[door_n]} doors against {votes.get(scale_n, 0)}), so the scale was corrected "
+                         f"before measuring walls and openings")
+        else:
+            evidence = f"label confirmed by {votes[door_n]} door swings"
+    else:
+        n_final = scale_n
+        if radii and max(votes.values(), default=0) >= 3:
+            notes.append(f"door swings don't clearly confirm the scale ({', '.join(f'{label(c)}: {v}' for c, v in votes.items() if v)}); "
+                         f"the printed scale was used. Check it")
+    k = n_final * M
+    return k, {"n": round(n_final, 3), "stated_n": scale_n, "source": source, "evidence": evidence,
+               "door_votes": {label(c): v for c, v in votes.items() if v}}
+
+
 # ---------------------------------------------------------------- 5b. doors from swing arcs
 def _arc_from_curve(c):
     """A Bezier piece of a circular arc -> (centre, radius, start, end), or None.
@@ -697,7 +1049,7 @@ def _fit_circle(pts):
     return (float(cx), float(cy)), r, float(np.abs(np.hypot(x - cx, y - cy) - r).max())
 
 
-def find_door_swings(curves, k, chains=(), short_lines=()):
+def find_door_swings(curves, k, chains=(), short_lines=(), min_r=0.3):
     """Door swings: a quarter circle (or a 45° part of one) with the radius of a door leaf.
     They're drawn as true curves or polylines, often in several pieces and sometimes in
     dozens of tiny ones. Pieces that touch are joined while the result still fits one
@@ -766,7 +1118,7 @@ def find_door_swings(curves, k, chains=(), short_lines=()):
         if not fit:
             continue
         (cx, cy), r, err = fit
-        if err > 0.05 * r or not 0.3 <= r * k <= 1.4:
+        if err > 0.05 * r or not min_r <= r * k <= 1.4:
             continue
         ang = np.sort(np.arctan2([p[1] - cy for p in pts], [p[0] - cx for p in pts]))
         gaps = np.diff(np.concatenate([ang, [ang[0] + 2 * math.pi]]))
@@ -1090,35 +1442,94 @@ def flood_rooms(barriers, labels, k, outline=()):
 
 
 # ---------------------------------------------------------------- run
-def extract_floor(drawings, words, meta, scale_n, level, sheet, room_words, exclude=None, lines=None):
+def extract_floor(drawings, words, meta, scale_n, level, sheet, room_words, exclude=None, lines=None,
+                  scale_from=None, window_families=None, sheet_scales=()):
     """Returns (floor dict in the standard format, notes list, stats). `drawings` and
     `words` may already be clipped to one drawing on the sheet; `exclude` is a box to
     leave out (the title block) when reading a whole sheet."""
     notes = []
     w_pt, h_pt = meta["width_pt"], meta["height_pt"]
-    k = scale_n * M_PER_INCH / 72          # meters per PDF point
 
-    chains = []
-    segs, curves = collect(drawings, w_pt, h_pt, exclude, chains)
+    chains, fills = [], []
+    segs, curves = collect(drawings, w_pt, h_pt, exclude, chains, fills)
     segs = _drop_text_strokes(segs, words)          # text drawn as shapes isn't walls
-    # Check the stated scale against the drawing's own dimension strings
-    factor, n_dims = dimension_scale_check(words, segs, k, lines)
-    if factor and abs(factor - 1) > 0.04:
-        notes.append(f"{n_dims} printed dimensions measure {factor:.2f}x their drawn length at the stated "
-                     f"scale, so the scale was corrected by that factor")
-        k *= factor
-    elif factor:
-        notes.append(f"scale confirmed by {n_dims} printed dimensions")
     wall_segs, thin, heavy = heavy_lines(segs)
+    # The scale is settled before anything is measured: wall thicknesses, opening widths and
+    # door sizes are all tested in metres, so they must use the final scale.
+    k, scale = decide_scale(scale_n, words, lines, segs, curves, chains, thin, notes, scale_from, sheet_scales)
     t_min, t_max = WALL_T_RANGE_M[0] / k, WALL_T_RANGE_M[1] / k
     walls = pair_walls(wall_segs, t_min, t_max)
+    filled, cut_openings = walls_from_fills(fills, t_min, t_max, 0.3 / k)
+    # Walls drawn in a colour of their own: when that colour's wall-shaped pieces add up to a
+    # good part of what was read, trust only walls lying on it. Black outlines elsewhere are
+    # fixtures, furniture, note boxes and dimensions.
+    found = sum(math.dist(w["p"], w["q"]) for w in walls + filled)
+    colour = wall_colour(drawings, t_min, t_max)
+    if colour and found and colour[1] >= 0.35 * found and colour[1] * k >= 20:
+        name, _, area = colour
+        before = len(walls) + len(filled)
+        walls = [w for w in walls if on_colour(w, area)]
+        filled = [w for w in filled if on_colour(w, area)]
+        dropped = before - len(walls) - len(filled)
+        if dropped:
+            notes.append(f"walls are drawn in their own colour ({name}): {dropped} black outlines that "
+                         f"looked like walls (fixtures, furniture, note boxes, dimensions) were left out")
+    outlined = list(walls)
+
+    def drawn_as_wall(c):
+        """A white shape over a grey wall is an opening only where no wall is drawn with heavy
+        outlines along it: new partitions are often drawn white over the grey existing walls."""
+        L = math.dist(c["a"], c["b"]) or 1
+        u = ((c["b"][0] - c["a"][0]) / L, (c["b"][1] - c["a"][1]) / L)
+        covered = 0.0
+        for w in outlined:
+            wl = math.dist(w["p"], w["q"])
+            if not wl or angle_diff(math.atan2(w["q"][1] - w["p"][1], w["q"][0] - w["p"][0]) % math.pi,
+                                    math.atan2(u[1], u[0]) % math.pi) > math.radians(5):
+                continue
+            mid = ((w["p"][0] + w["q"][0]) / 2, (w["p"][1] + w["q"][1]) / 2)
+            if abs(perp(mid, c["a"], u)) > max(w["t"], c["t"]):
+                continue
+            s0, s1 = sorted((project(w["p"], c["a"], u), project(w["q"], c["a"], u)))
+            covered += max(0.0, min(s1, L) - max(s0, 0.0))
+        return covered > 0.5 * L
+    cut_openings = [c for c in cut_openings if not drawn_as_wall(c)]
+    if filled:
+        walls += filled              # duplicates of outlined walls are joined when lines are merged
+        notes.append(f"{len(filled)} wall pieces read from solid fills")
     if not walls:
-        return None, notes + ["no double-line walls found (walls may be filled or single lines)"], {}
+        return None, notes + ["no walls found (they may be drawn as single lines)"], {}
     walls, gaps = merge_collinear(walls, OPENING_RANGE_M[1] / k, 0.3 / k)
     tidy = regularize(walls, k)                        # straighten, align, unify thicknesses
     walls, more_gaps = merge_collinear(walls, OPENING_RANGE_M[1] / k, 0.3 / k)   # aligned pieces may join now
     gaps += more_gaps
     gaps = [g for g in gaps if math.dist(g["a"], g["b"]) * k >= OPENING_RANGE_M[0]]
+    # Openings cut out of filled walls: add those not already found as gaps. Up to the usual
+    # opening size they are gaps like any other; wider ones with glass in them are
+    # storefronts and become glazed walls (no wall spans them).
+    wide_glazing = []
+    for c in cut_openings:
+        w = math.dist(c["a"], c["b"]) * k
+        if w < OPENING_RANGE_M[0]:
+            continue
+        mid = ((c["a"][0] + c["b"][0]) / 2, (c["a"][1] + c["b"][1]) / 2)
+        if any(math.dist(mid, ((g["a"][0] + g["b"][0]) / 2, (g["a"][1] + g["b"][1]) / 2)) < 0.5 * w / k for g in gaps):
+            continue
+        if w <= OPENING_RANGE_M[1]:
+            gaps.append(c)
+        elif w <= 15 and classify_gap(c, [], thin, [])[0] == "window":
+            wide_glazing.append(c)
+    for c in wide_glazing:
+        walls.append({"p": c["a"], "q": c["b"], "t": c["t"], "faces": [], "glazed": True})
+    # Wider openings drawn between wall ends (overhead doors, runs of glass): a wall piece
+    # holds each, with an opening its full width. Read as a window until a schedule says it's
+    # a door (overhead doors are listed on the door schedule by size).
+    wide_spans = bridged_wide_gaps(walls, thin, k)
+    for c in wide_spans:
+        walls.append({"p": c["a"], "q": c["b"], "t": c["t"], "faces": []})
+    if wide_spans:
+        notes.append(f"{len(wide_spans)} openings wider than a usual door found between wall ends "
+                     f"(overhead doors or runs of glass)")
 
     # Doors come from their swing arcs (hinge = arc centre, width = radius); gaps in the
     # walls then decide windows and plain openings.
@@ -1138,6 +1549,10 @@ def extract_floor(drawings, words, meta, scale_n, level, sheet, room_words, excl
                 return True
         return False
 
+    for c in wide_glazing:
+        typed.append(({"a": c["a"], "b": c["b"], "t": c["t"]}, "window", 0.85))
+    for c in wide_spans:
+        typed.append(({"a": c["a"], "b": c["b"], "t": c["t"], "wide": True}, "window", 0.6))
     for g in gaps:
         if covered_by_door(g):
             continue
@@ -1147,11 +1562,7 @@ def extract_floor(drawings, words, meta, scale_n, level, sheet, room_words, excl
         typed.append((g, kind, conf))
     if door_widths:
         mid = sorted(door_widths)[len(door_widths) // 2]
-        if 0.3 <= mid < 0.6:
-            k *= 2
-            notes.append(f"doors measured {mid:.2f} m wide at the stated scale; looks like a half-size "
-                         f"print, so the scale was doubled")
-        elif mid > 1.4:
+        if mid > 1.4 or mid < 0.6:
             notes.append(f"doors measure {mid:.2f} m wide; the scale may be wrong")
 
     walls = [w for w in walls if math.dist(w["p"], w["q"]) >= 1.0]
@@ -1164,6 +1575,43 @@ def extract_floor(drawings, words, meta, scale_n, level, sheet, room_words, excl
     remap = {old: new for new, old in enumerate(keep)}
     walls = [walls[i] for i in keep]
     junctions = [[pt, {remap[i] for i in ids if i in remap}] for pt, ids in junctions]
+    # Windows from the drawing's own window tags (W3, SF12...): they replace windows guessed
+    # from wall gaps at the same place; storefronts filling a gap become glazed walls.
+    if window_families:
+        from .windows import find_tags, windows_from_tags
+        tagged, glazed_walls, wnotes = windows_from_tags(find_tags(words, window_families), thin, walls, k,
+                                                             [g for g, _, _ in typed] + gaps)
+        notes += wnotes
+        if tagged:
+            def covered(g):
+                mid = ((g["a"][0] + g["b"][0]) / 2, (g["a"][1] + g["b"][1]) / 2)
+                for wnd in tagged:
+                    L = math.dist(wnd["a"], wnd["b"]) or 1
+                    u = ((wnd["b"][0] - wnd["a"][0]) / L, (wnd["b"][1] - wnd["a"][1]) / L)
+                    if -0.3 / k <= project(mid, wnd["a"], u) <= L + 0.3 / k and \
+                            abs(perp(mid, wnd["a"], u)) <= max(wnd["t"], g["t"]) + 0.2 / k:
+                        return True
+                return False
+            before = sum(kind == "window" for _, kind, _ in typed)
+            typed = [(g, kind, conf) for g, kind, conf in typed
+                     if not (covered(g) and (kind == "window" or conf <= 0.5))]
+            replaced = before - sum(kind == "window" for _, kind, _ in typed)
+            walls += glazed_walls
+            typed += [({"a": wnd["a"], "b": wnd["b"], "t": wnd["t"], "code": wnd["code"], "above": wnd["above"]},
+                       "window", wnd["confidence"]) for wnd in tagged]
+            if replaced:
+                notes.append(f"{replaced} windows guessed from wall gaps were replaced by tagged windows")
+            if glazed_walls:
+                notes.append(f"{len(glazed_walls)} storefronts fill a gap between walls, so they were added as "
+                             f"glazed wall segments")
+    # Transom and clerestory windows named in words beside a wall (their tags can be shapes)
+    from .windows import windows_from_labels
+    named = windows_from_labels(words, walls, k, [g for g, kind, _ in typed if kind == "window"])
+    if named:
+        typed += [(g, "window", 0.7) for g in named]
+        notes.append(f"{len(named)} high windows placed where the drawing names them in words "
+                     f"({', '.join(sorted({g['label'] for g in named}))}); {LABEL_WINDOW_NOTE}")
+
     barriers = [(s.p, s.q, 1.0) for s in wall_segs] + [(g["a"], g["b"], g["t"]) for g, _, _ in typed] + \
                [(w["p"], w["q"], w["t"]) for w in walls]
     import numpy as np
@@ -1182,6 +1630,20 @@ def extract_floor(drawings, words, meta, scale_n, level, sheet, room_words, excl
     rooms = labelled + [f for f in faces
                         if not any(f["poly"].representative_point().within(r["poly"]) or
                                    r["poly"].representative_point().within(f["poly"]) for r in labelled)]
+    # An area closed off by walls on every side is a real space even without a label (on a
+    # renovation, rooms outside the work often carry no tag): its outline is sure, only its
+    # name is missing. Cavities under 0.5 m² are the inside of a wall, not a space.
+    cavities = [r for r in rooms if r["name"] == "Unnamed room" and r["poly"].area * k * k < 0.5]
+    rooms = [r for r in rooms if r not in cavities]
+    small = 0
+    for r in rooms:
+        if r["name"] == "Unnamed room" and r in faces:
+            r["confidence"] = 0.8
+            small += r["poly"].area * k * k < 2.5
+    if cavities:
+        notes.append(f"{len(cavities)} spaces under 0.5 m² between wall lines left out (wall cavities, not rooms)")
+    if small:
+        notes.append(f"{small} small unlabelled spaces (under 2.5 m², likely shafts or chases) kept as unnamed rooms")
 
     # Convert to meters, y pointing up, origin at the floor's lower-left corner
     xs = [c for w in walls for c in (w["p"][0], w["q"][0])]
@@ -1200,14 +1662,33 @@ def extract_floor(drawings, words, meta, scale_n, level, sheet, room_words, excl
         notes.append(f"floor measures {size[0]:.1f} x {size[1]:.1f} m; check the scale")
 
     page_no = meta["page_no"]
+    used_ids = set()
+    place = sheet or f"page{page_no + 1}"
+
+    def stable_id(prefix, *parts):
+        """Same element, same id: a hash of the sheet, the element type and its geometry
+        (page points on a 2 pt grid), not its position in a list. Lets revisions and the
+        estimator's comparison match elements across runs."""
+        h = hashlib.sha1("|".join(str(x) for x in (place, prefix) + parts).encode()).hexdigest()[:10]
+        eid, n = f"{prefix}-{h}", 2
+        while eid in used_ids:                       # identical geometry twice: keep both, distinct
+            eid, n = f"{prefix}-{h}-{n}", n + 1
+        used_ids.add(eid)
+        return eid
+
+    def grid(pt):
+        return (round(pt[0] / 2) * 2, round(pt[1] / 2) * 2)
+
     out_walls, wall_ids = [], {}
     for i, w in enumerate(walls):
-        wid = f"w{i + 1}"
+        wid = stable_id("w", *sorted([grid(w["p"]), grid(w["q"])]))
         wall_ids[i] = wid
         t_m = w["t"] * k
-        conf = 0.9 if 0.08 <= t_m <= 0.5 else 0.75
+        conf = 0.9 if 0.08 <= t_m <= WALL_T_RANGE_M[1] else 0.75     # old masonry runs to 0.65 m
         out_walls.append({"id": wid, "start": m(w["p"]), "end": m(w["q"]), "thickness": round(t_m, 3),
                           "confidence": conf, "source": {"page": page_no, "bbox": bbox([w["p"], w["q"]], w["t"] / 2)}})
+        if w.get("glazed"):
+            out_walls[-1]["wall_type"] = "GLAZED"
 
     out_openings = []
     for n, (g, kind, conf) in enumerate(typed, 1):
@@ -1223,20 +1704,28 @@ def extract_floor(drawings, words, meta, scale_n, level, sheet, room_words, excl
             snapped = snap_door_width(width * k) / k
             offset += (width - snapped) / 2
             width = snapped
-        o = {"id": f"{'d' if kind == 'door' else 'n'}{n}", "type": kind, "wall_id": wall_ids[best],
+        oid = stable_id("d" if kind == "door" else "n", wall_ids[best], round(offset * k / 0.05),
+                        round(width * k / 0.05))
+        o = {"id": oid, "type": kind, "wall_id": wall_ids[best],
              "offset": round(max(offset, 0) * k, 3), "width": round(width * k, 3),
              "height": DOOR_H if kind == "door" else WINDOW_H, "confidence": conf,
              "source": {"page": page_no, "bbox": bbox([g["a"], g["b"]], w["t"])}}
         if kind == "window":
             o["sill_height"] = WINDOW_SILL
+            if g.get("code"):
+                o["type_code"] = g["code"]
+            if g.get("above"):                    # high window / borrowed lite over a solid wall
+                o["sill_height"] = ABOVE_SILL
+            if g.get("height_m"):
+                o["height"] = g["height_m"]
+            if walls[best].get("glazed"):         # storefront: glass to the usual storefront head
+                o["sill_height"] = 0.0
+                o["height"] = STOREFRONT_H
         out_openings.append(o)
     if any(tidy.get(x) for x in ("straightened", "aligned", "ends_closed")):
         notes.append(f"geometry tidied: {tidy.get('straightened', 0)} walls straightened, "
                      f"{tidy.get('aligned', 0)} wall pieces aligned, {tidy.get('ends_closed', 0)} loose wall ends "
                      f"connected, {tidy.get('thicknesses', 0)} wall thicknesses used")
-    if out_openings:
-        notes.append(f"door height {DOOR_H} m and window height {WINDOW_H} m (sill {WINDOW_SILL} m) are "
-                     f"defaults; plans don't show heights")
 
     out_junctions = [{"point": m(pt), "walls": sorted(wall_ids[i] for i in ids)}
                      for pt, ids in junctions if len(ids) >= 2]
@@ -1250,7 +1739,9 @@ def extract_floor(drawings, words, meta, scale_n, level, sheet, room_words, excl
                 continue
             poly = max(parts, key=lambda g: g.area)
         pts = list(poly.exterior.coords)[:-1]
-        room = {"id": f"r{n}", "name": r["name"], "outline": [m(p) for p in pts],
+        anchor = (r["name"], r.get("number") or "") if r["name"] != "Unnamed room" else \
+            ("", grid((poly.centroid.x, poly.centroid.y)))
+        room = {"id": stable_id("r", *anchor), "name": r["name"], "outline": [m(p) for p in pts],
                 "confidence": r["confidence"], "source": {"page": page_no, "bbox": bbox(pts)}}
         if r.get("number"):
             room["number"] = r["number"]
@@ -1262,7 +1753,8 @@ def extract_floor(drawings, words, meta, scale_n, level, sheet, room_words, excl
 
     floor = {"level": level, "elevation": 0.0, "height": 0.0, "source_sheet": sheet or "",
              "walls": out_walls, "junctions": out_junctions, "openings": out_openings, "rooms": out_rooms}
-    stats = {"walls": len(out_walls), "doors": sum(o["type"] == "door" for o in out_openings),
+    floor["scale"] = scale
+    stats = {"scale_source": scale["source"], "walls": len(out_walls), "doors": sum(o["type"] == "door" for o in out_openings),
              "windows": sum(o["type"] == "window" for o in out_openings), "rooms": len(out_rooms),
              "wall_pen": heavy, "origin_pt": [ox, oy], "m_per_pt": k}
     return floor, notes, stats
